@@ -71,7 +71,7 @@ model User {
   customerId     String?   @unique @db.VarChar(4)
   email          String    @unique
   emailVerified  DateTime?
-  passwordHash   String?   // Argon2id hash; null for staff until initialized
+  passwordHash   String? // Argon2id hash; null for staff until initialized
   sessionVersion Int       @default(1) // incremented on password reset or deactivation to invalidate active JWTs
   name           String?
   phone          String?
@@ -81,11 +81,20 @@ model User {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  authTokens      AuthToken[]
-  emailOutbox     EmailOutbox[]
-  pets            Pet[]
-  bookings        Booking[]
-  closuresCreated Closure[]
+  authTokens                  AuthToken[]
+  emailOutbox                 EmailOutbox[]
+  pets                        Pet[]
+  bookings                    Booking[]
+  closuresCreated             Closure[]
+  pickupAuthorizationsGranted PickupAuthorization[] @relation("PickupAuthGrantedBy")
+  pickupAuthorizationsRevoked PickupAuthorization[] @relation("PickupAuthRevokedBy")
+  handoverEvents              HandoverEvent[]
+  supportRequests             SupportRequest[]      @relation("SupportRequestUser")
+  supportRequestsResolved     SupportRequest[]      @relation("SupportRequestResolver")
+  emailLogs                   EmailLog[]
+  auditEvents                 AuditEvent[]
+  knowledgeDocumentsPublished KnowledgeDocument[]
+  conversations               Conversation[]
 
   @@index([role])
 }
@@ -111,7 +120,7 @@ model EmailOutbox {
   userId           String
   tokenId          String?
   toEmail          String
-  encryptedPayload String?      // AES-256-GCM encrypted payload; cleared upon successful delivery
+  encryptedPayload String? // AES-256-GCM encrypted payload; cleared upon successful delivery
   status           OutboxStatus @default(PENDING)
   attempts         Int          @default(0)
   lastError        String?
@@ -188,6 +197,8 @@ model Closure {
 
 // ---------- Capacity and Bookings ----------
 
+// DB-managed CHECK constraint (not representable natively in Prisma):
+// - capacity_unit_reserved_within_capacity: CHECK ("reserved" >= 0 AND "reserved" <= "capacity")
 model CapacityUnit {
   id          String      @id @default(cuid())
   serviceType ServiceType
@@ -202,36 +213,42 @@ model CapacityUnit {
   @@index([serviceDate])
 }
 
+// DB-managed CHECK constraint (not representable natively in Prisma):
+// - booking_total_matches: CHECK ("totalKobo" = "unitPriceKobo" * "quantity")
 model Booking {
-  id                  String          @id @default(cuid())
-  reference           String          @unique
+  id                  String           @id @default(cuid())
+  reference           String           @unique
   idempotencyKey      String
   customerId          String
   petId               String
   serviceType         ServiceType
   groomingPackage     GroomingPackage?
   slotCode            String?
-  status              BookingStatus   @default(PENDING_PAYMENT)
-  startDate           DateTime        @db.Date
-  endDate             DateTime        @db.Date
+  status              BookingStatus    @default(PENDING_PAYMENT)
+  startDate           DateTime         @db.Date
+  endDate             DateTime         @db.Date
   quantity            Int
   petNameSnapshot     String
   petSpeciesSnapshot  Species
-  petWeightKgSnapshot Decimal?        @db.Decimal(4, 1)
+  petWeightKgSnapshot Decimal?         @db.Decimal(4, 1)
   sizeTierSnapshot    SizeTier?
   unitPriceKobo       Int
   totalKobo           Int
-  currency            String          @default("NGN")
+  currency            String           @default("NGN")
   holdExpiresAt       DateTime?
   confirmedAt         DateTime?
-  rescheduleCount     Int             @default(0)
-  createdAt           DateTime        @default(now())
-  updatedAt           DateTime        @updatedAt
+  rescheduleCount     Int              @default(0)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
-  customer User          @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  pet      Pet           @relation(fields: [petId], references: [id], onDelete: Restrict)
-  units    BookingUnit[]
-  payment  Payment?
+  customer             User                  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  pet                  Pet                   @relation(fields: [petId], references: [id], onDelete: Restrict)
+  units                BookingUnit[]
+  payments             Payment[]
+  pickupAuthorizations PickupAuthorization[]
+  handoverEvents       HandoverEvent[]
+  supportRequests      SupportRequest[]
+  emailLogs            EmailLog[]
 
   @@unique([customerId, idempotencyKey])
   @@index([customerId, startDate])
@@ -265,13 +282,16 @@ enum PaymentStatus {
 enum WebhookStatus {
   RECEIVED
   PROCESSED
-  FAILED
   IGNORED
+  FAILED
 }
 
+// DB-managed partial unique indexes (not representable natively in Prisma):
+// - payment_one_success_per_booking: UNIQUE ("bookingId") WHERE "status" = 'SUCCEEDED'
+// - payment_one_initiated_per_booking: UNIQUE ("bookingId") WHERE "status" = 'INITIATED'
 model Payment {
   id                    String        @id @default(cuid())
-  bookingId             String        @unique
+  bookingId             String
   reference             String        @unique
   amountKobo            Int
   currency              String        @default("NGN")
@@ -287,6 +307,7 @@ model Payment {
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
 
+  @@index([bookingId])
   @@index([status, initiatedAt])
 }
 
@@ -305,3 +326,252 @@ model WebhookEvent {
   @@index([receivedAt])
 }
 
+// ---------- Pickup Authorizations and Handovers ----------
+
+enum AuthMethod {
+  ONLINE
+  STAFF_ASSISTED
+}
+
+enum AuthStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum HandoverType {
+  CHECK_IN
+  CHECK_OUT
+}
+
+enum CollectorType {
+  OWNER
+  AUTHORIZED_PERSON
+}
+
+enum IdType {
+  NATIONAL_ID
+  DRIVERS_LICENCE
+  INTERNATIONAL_PASSPORT
+  VOTERS_CARD
+  OTHER
+}
+
+model PickupAuthorization {
+  id               String     @id @default(cuid())
+  bookingId        String
+  fullName         String
+  phone            String
+  method           AuthMethod
+  verificationNote String?
+  status           AuthStatus @default(ACTIVE)
+  grantedById      String
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  revokedById      String?
+  revocationNote   String?
+  createdAt        DateTime   @default(now())
+
+  booking        Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  grantedBy      User            @relation("PickupAuthGrantedBy", fields: [grantedById], references: [id], onDelete: Restrict)
+  revokedBy      User?           @relation("PickupAuthRevokedBy", fields: [revokedById], references: [id], onDelete: Restrict)
+  handoverEvents HandoverEvent[]
+
+  @@index([bookingId, status])
+}
+
+// DB-managed CHECK constraints (not representable natively in Prisma):
+// - handover_late_penalty_consistent: CHECK (("latePickup" = false AND "latePenaltyKobo" IS NULL) OR ("latePickup" = true AND "latePenaltyKobo" = 500000))
+// - handover_checkout_has_collector: CHECK ("type" <> 'CHECK_OUT' OR ("collectorType" IS NOT NULL AND "idTypeChecked" IS NOT NULL))
+model HandoverEvent {
+  id              String         @id @default(cuid())
+  bookingId       String
+  type            HandoverType
+  serviceDate     DateTime       @db.Date
+  staffId         String
+  occurredAt      DateTime       @default(now())
+  collectorType   CollectorType?
+  authorizationId String?
+  idTypeChecked   IdType?
+  latePickup      Boolean        @default(false)
+  latePenaltyKobo Int?
+  note            String?
+
+  booking       Booking              @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  staff         User                 @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  authorization PickupAuthorization? @relation(fields: [authorizationId], references: [id], onDelete: Restrict)
+
+  @@unique([bookingId, type, serviceDate])
+  @@index([serviceDate])
+}
+
+// ---------- Support, Email Logs and Audit ----------
+
+enum SupportStatus {
+  OPEN
+  RESOLVED
+}
+
+enum EmailTemplate {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+  ACCOUNT_EXISTS_NOTICE
+  PASSWORD_CHANGED
+  BOOKING_CONFIRMED
+  BOOKING_RESCHEDULED
+  SERVICE_REMINDER
+  DAYCARE_PICKUP_REMINDER
+  PICKUP_CONFIRMATION
+  STAFF_AUTH_NOTICE
+  SUPPORT_REQUEST_STAFF
+}
+
+enum EmailStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model SupportRequest {
+  id           String        @id @default(cuid())
+  reference    String        @unique
+  userId       String?
+  email        String
+  name         String
+  message      String
+  bookingId    String?
+  status       SupportStatus @default(OPEN)
+  resolvedById String?
+  resolvedAt   DateTime?
+  createdAt    DateTime      @default(now())
+
+  user       User?    @relation("SupportRequestUser", fields: [userId], references: [id], onDelete: SetNull)
+  resolvedBy User?    @relation("SupportRequestResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  booking    Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+}
+
+model EmailLog {
+  id                String        @id @default(cuid())
+  dedupeKey         String        @unique
+  template          EmailTemplate
+  toEmail           String
+  userId            String?
+  bookingId         String?
+  status            EmailStatus   @default(PENDING)
+  attempts          Int           @default(0)
+  providerMessageId String?
+  lastError         String?
+  createdAt         DateTime      @default(now())
+  sentAt            DateTime?
+
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+}
+
+model AuditEvent {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorRole  Role?
+  action     String
+  entityType String
+  entityId   String
+  before     Json?
+  after      Json?
+  note       String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+// ---------- Assistant Knowledge Base and Conversations ----------
+
+enum MessageRole {
+  USER
+  ASSISTANT
+}
+
+enum MessageOutcome {
+  ANSWERED
+  REFUSED
+  FALLBACK
+  ERROR
+}
+
+model KnowledgeDocument {
+  id               String    @id @default(cuid())
+  slug             String    @unique
+  title            String
+  draftBody        String
+  publishedBody    String?
+  publishedVersion Int       @default(0)
+  publishedAt      DateTime?
+  publishedById    String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  publishedBy User?            @relation(fields: [publishedById], references: [id], onDelete: SetNull)
+  chunks      KnowledgeChunk[]
+}
+
+// DB-managed pgvector column (vector(1536) NOT NULL, requires Prisma raw queries for reads/writes)
+model KnowledgeChunk {
+  id             String                      @id @default(cuid())
+  documentId     String
+  version        Int
+  chunkIndex     Int
+  heading        String?
+  content        String
+  embedding      Unsupported("vector(1536)")
+  embeddingModel String
+  createdAt      DateTime                    @default(now())
+
+  document KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, version, chunkIndex])
+  @@index([documentId, version])
+}
+
+model Conversation {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([userId, updatedAt])
+  @@index([expiresAt])
+}
+
+model Message {
+  id             String          @id @default(cuid())
+  conversationId String
+  role           MessageRole
+  content        String
+  outcome        MessageOutcome?
+  sources        Json?
+  createdAt      DateTime        @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+// ---------- Rate Limiting ----------
+
+model RateLimit {
+  key         String   @id
+  windowStart DateTime
+  count       Int      @default(0)
+
+  @@index([windowStart])
+}

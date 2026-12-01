@@ -1,0 +1,48 @@
+# GoodPets Task 4 — Evidence 18: Synchronous vs Background Email Timing
+ 
+**Environment:** Next.js 14, Node.js, PostgreSQL, Gmail SMTP (TLS), Inngest CLI v1.53.0.
+
+## Test B — Background Email Delivery (Inngest Active)
+
+- Signup request: `08:46:42.377Z` – `08:46:42.916Z`
+- HTTP response: `201 Created`
+- Signup duration: **539.75 ms**
+- Inngest event: Accepted
+- Direct SMTP fallback: Not invoked
+- Outbox status: `PENDING` → `SENT`
+- Delivery attempts: 1
+- SMTP result: Accepted (`250 OK`)
+- Email delivery completed: `08:46:44.576Z`
+- Background delivery latency: **2,199 ms** from signup request start to worker completion.
+
+## Test A — Synchronous SMTP (Inngest Stopped)
+
+- Signup request: `08:47:17.733Z` – `08:47:21.531Z`
+- HTTP response: `201 Created`
+- Signup duration: **3,798.42 ms**
+- Inngest dispatch: Failed as expected
+- Direct SMTP fallback: Invoked
+- Outbox status: `SENT`
+- Delivery attempts: 1
+- SMTP result: Accepted (`250 OK`)
+
+## Timing Comparison
+
+| Metric | Synchronous | Background |
+|---|---:|---:|
+| Signup response time | 3,798.42 ms | 539.75 ms |
+| HTTP status | 201 | 201 |
+| Final outbox status | SENT | SENT |
+
+- **Time saved:** 3,258.67 ms (3.26 seconds)
+- **Signup response-time reduction:** 85.79%
+
+Calculation: `((3798.42 - 539.75) / 3798.42) × 100 = 85.79%`
+
+## Conclusion
+
+In these two measured runs, background email processing reduced signup response time by 85.79%. The background worker delivered the email independently, while the synchronous fallback also delivered successfully when Inngest was unavailable.
+
+Both test emails were accepted by SMTP, and both outbox records reached `SENT` after one attempt. Encrypted payloads were purged after confirmed delivery.
+
+**Result: Evidence 18 timing tests completed successfully.**

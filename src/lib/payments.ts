@@ -41,6 +41,22 @@ export interface ConfirmPaymentResult {
 }
 
 /**
+ * Selects the current relevant payment attempt from a booking's payments
+ * (assumed ordered newest-first by `initiatedAt`).
+ */
+export function selectLatestRelevantPayment<T extends { status: string }>(
+  payments: T[]
+): T | null {
+  if (!payments || payments.length === 0) return null;
+  return (
+    payments.find((p) => p.status === 'SUCCEEDED') ??
+    payments.find((p) => p.status === 'INITIATED') ??
+    payments[0] ??
+    null
+  );
+}
+
+/**
  * Generates a unique, traceable payment reference.
  * Format: PAY-GP-{bookingRef}-{hex8}
  */
@@ -62,7 +78,9 @@ export async function initializeBookingPayment(
   const booking = await prisma.booking.findUnique({
     where: { reference: bookingReference },
     include: {
-      payment: true,
+      payments: {
+        orderBy: { initiatedAt: 'desc' },
+      },
     },
   });
 
@@ -105,7 +123,7 @@ export async function initializeBookingPayment(
   }
 
   // 5. Handle open INITIATED payments & prevent duplicate initialization (PRD FR-014 & BR-044)
-  const openPayment = booking.payment?.status === 'INITIATED' ? booking.payment : null;
+  const openPayment = booking.payments.find((p) => p.status === 'INITIATED') ?? null;
   if (openPayment) {
     // In one atomic transaction:
     // Verify if openPayment was already paid with Paystack

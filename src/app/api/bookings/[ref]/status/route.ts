@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireUser } from '@/lib/auth';
-import { confirmBookingPayment } from '@/lib/payments';
+import { confirmBookingPayment, selectLatestRelevantPayment } from '@/lib/payments';
 import { formatNaira } from '@/lib/pricing';
 
 export const dynamic = 'force-dynamic';
@@ -27,11 +27,13 @@ export async function GET(
       );
     }
 
-    // 1. Fetch booking with its payment
+    // 1. Fetch booking with its payment attempts (newest first)
     let booking = await prisma.booking.findUnique({
       where: { reference: ref },
       include: {
-        payment: true,
+        payments: {
+          orderBy: { initiatedAt: 'desc' },
+        },
       },
     });
 
@@ -54,7 +56,7 @@ export async function GET(
     // or if a specific verifyReference was provided, attempt verification with Paystack
     const searchParams = request.nextUrl.searchParams;
     const requestedVerifyRef = searchParams.get('verifyReference');
-    const latestPayment = booking.payment;
+    const latestPayment = selectLatestRelevantPayment(booking.payments);
 
     const targetRef = requestedVerifyRef || (latestPayment?.status === 'INITIATED' ? latestPayment.reference : null);
 
@@ -65,7 +67,9 @@ export async function GET(
         const updatedBooking = await prisma.booking.findUnique({
           where: { id: booking.id },
           include: {
-            payment: true,
+            payments: {
+              orderBy: { initiatedAt: 'desc' },
+            },
           },
         });
         if (updatedBooking) {
@@ -77,7 +81,7 @@ export async function GET(
       }
     }
 
-    const activePayment = booking.payment || null;
+    const activePayment = selectLatestRelevantPayment(booking.payments);
 
     return NextResponse.json({
       success: true,
