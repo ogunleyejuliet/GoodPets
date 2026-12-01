@@ -1,0 +1,47 @@
+# Task 5 — Evidence 01: Two Different Session IDs
+
+## Test environment
+- Test account: Temporary verified CUSTOMER account
+- Test method: Two independent successful sign-ins using separate cookie jars
+
+## Observed session records
+
+| Property | Session 1 | Session 2 |
+|---|---|---|
+| Sign-in HTTP status | 200 | 200 |
+| `/api/auth/me` HTTP status | 200 | 200 |
+| Authentication | Successful | Successful |
+| Session database ID | `cmx4vkwfl0001tp58vmwc1m42` | `cmx4vkwjh0003tp58l1ph7vq6` |
+| Created at (UTC) | 2026-12-01 15:52:15.104 | 2026-12-01 15:52:15.292 |
+| Expires at (UTC) | 2026-12-31 15:52:15.104 | 2026-12-31 15:52:15.292 |
+| Cookie Max-Age | 2,592,000 seconds | 2,592,000 seconds |
+| SHA-256 token hash prefix | `7166488ba6db...` | `2ee5e9f32eaa...` |
+
+## Verification results
+
+- Two Session rows were observed in PostgreSQL.
+- Both Session database IDs were different.
+- Both SHA-256 token hashes were different.
+- Both raw cookie tokens were different.
+- Session 1's stored token hash matched SHA-256 of its cookie token.
+- Session 2's stored token hash matched SHA-256 of its cookie token.
+- Neither raw cookie token was stored in the database.
+- Both independent sessions successfully authenticated through `/api/auth/me`.
+
+## Logout and cleanup
+
+Both sessions were individually signed out successfully.
+
+- Session 1 sign-out: HTTP 200.
+- Session 2 sign-out: HTTP 200.
+- PostgreSQL Session rows remaining: 0.
+- Temporary test account removed.
+- Synthetic sign-in rate-limit record removed.
+- Original database user count restored to 5.
+- Temporary application server stopped.
+
+## Conclusion
+
+The test demonstrates that each successful login creates a distinct database-backed session. The browser receives its own session identifier, while PostgreSQL stores only its SHA-256 hash. Both sessions can authenticate independently, and both were successfully revoked during cleanup.
+
+**Security note:** Raw session tokens have deliberately been excluded from this evidence.
