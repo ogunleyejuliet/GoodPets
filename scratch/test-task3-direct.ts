@@ -142,10 +142,18 @@ async function runDirectTests() {
   });
 
   // 6. Auth Utility Verification
-  const { signSessionToken, verifySessionToken, SESSION_COOKIE_NAME, SESSION_MAX_AGE } = await import('../src/lib/auth');
+  const {
+    generateSessionToken,
+    hashSessionToken,
+    isValidRawSessionToken,
+    getSessionLifetimeSeconds,
+    SESSION_COOKIE_NAME,
+    CUSTOMER_SESSION_MAX_AGE_SECONDS,
+    STAFF_SESSION_MAX_AGE_SECONDS,
+  } = await import('../src/lib/auth');
   const argon2 = await import('@node-rs/argon2');
 
-  await testAsync('Auth Utility: Argon2 hashing and HMAC session token signing/verification', async () => {
+  await testAsync('Auth Utility: Argon2 hashing and CSPRNG session token/SHA-256 hashing', async () => {
     const password = 'TestSecurePassword123!';
     const hash = await argon2.hash(password);
     assert.ok(hash.startsWith('$argon2'), 'Hash must be argon2 format');
@@ -154,25 +162,20 @@ async function runDirectTests() {
     const invalid = await argon2.verify(hash, 'WrongPassword');
     assert.strictEqual(invalid, false, 'Invalid password rejection');
 
-    process.env.AUTH_SECRET = process.env.AUTH_SECRET || 'test-secret-at-least-32-chars-long-for-testing';
-    const payload = {
-      userId: 'test-user-id-1234',
-      role: 'CUSTOMER',
-      sessionVersion: 1,
-      exp: Date.now() + 3600000,
-    };
-    const token = signSessionToken(payload);
-    assert.ok(typeof token === 'string' && token.includes('.'), 'Token must be formatted as data.signature');
-    const verified = verifySessionToken(token);
-    assert.ok(verified !== null, 'Token must verify successfully');
-    assert.strictEqual(verified?.userId, payload.userId);
-    assert.strictEqual(verified?.role, payload.role);
-    assert.strictEqual(verified?.sessionVersion, payload.sessionVersion);
+    assert.strictEqual(SESSION_COOKIE_NAME, 'goodpets_session');
+    assert.strictEqual(getSessionLifetimeSeconds('CUSTOMER'), CUSTOMER_SESSION_MAX_AGE_SECONDS);
+    assert.strictEqual(getSessionLifetimeSeconds('FRONT_DESK'), STAFF_SESSION_MAX_AGE_SECONDS);
+    assert.strictEqual(getSessionLifetimeSeconds('MANAGER'), STAFF_SESSION_MAX_AGE_SECONDS);
 
-    // Tampered token test
-    const tampered = token.slice(0, -3) + 'abc';
-    const tamperedResult = verifySessionToken(tampered);
-    assert.strictEqual(tamperedResult, null, 'Tampered token must fail verification');
+    const tokenA = generateSessionToken();
+    const tokenB = generateSessionToken();
+    assert.notStrictEqual(tokenA, tokenB, 'Session tokens must be cryptographically unique');
+    assert.strictEqual(isValidRawSessionToken(tokenA), true, 'Generated token must be valid opaque format');
+    assert.strictEqual(isValidRawSessionToken('legacy.signed.token'), false, 'Legacy dot-delimited tokens must be rejected');
+
+    const digest = hashSessionToken(tokenA);
+    assert.match(digest, /^[0-9a-f]{64}$/, 'Session token hash must be a 64-char SHA-256 hex digest');
+    assert.notStrictEqual(digest, tokenA, 'Raw token must differ from its SHA-256 hash');
   });
 
   console.log(`\n--- All Direct Verification Tests Passed: ${passed} passed, ${failed} failed ---`);

@@ -441,11 +441,11 @@ async function main() {
   });
 
   // 11. Verified customer sign-in success
-  runTest(11, 'Verified customer sign-in allowed and issues session cookie', () => {
+  runTest(11, 'Verified customer sign-in allowed and issues DB-backed session cookie', () => {
     const signinRouteSource = fs.readFileSync(path.resolve(ROOT, 'src/app/api/auth/signin/route.ts'), 'utf8');
-    assert(signinRouteSource.includes('signSessionToken'));
+    assert(signinRouteSource.includes('createUserSession'));
     assert(signinRouteSource.includes('getSessionCookieOptions'));
-    assert(signinRouteSource.includes('response.cookies.set(cookieOpts.name, token, cookieOpts)'));
+    assert(signinRouteSource.includes('response.cookies.set(cookieOpts.name, rawToken, cookieOpts)'));
   });
 
   // 12. Staff sign-in exemption

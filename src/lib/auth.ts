@@ -1,21 +1,35 @@
 import crypto from 'node:crypto';
 import { cookies } from 'next/headers';
+import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 
 export const SESSION_COOKIE_NAME = 'goodpets_session';
-export const SESSION_MAX_AGE = 7 * 24 * 60 * 60; // 7 days in seconds
+export const CUSTOMER_SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days
+export const STAFF_SESSION_MAX_AGE_SECONDS = 8 * 60 * 60; // 8 hours
+export const LAST_ACTIVE_THROTTLE_MS = 5 * 60 * 1000; // 5 minutes
+
+// Raw tokens are 32 CSPRNG bytes base64url-encoded (43 URL-safe chars)
+const RAW_SESSION_TOKEN_REGEX = /^[A-Za-z0-9_-]{32,128}$/;
 
 // Pre-computed valid Argon2id hash for constant-time comparison when email is not found
 // Prevents user enumeration via timing discrepancies (PRD FR-003, BR-045)
 export const DUMMY_ARGON2_HASH =
   '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQ$WJ1l8aV9qEHzLg1h1vY6sC3bQ4qX5zW6yA7bC8dE9f0';
 
-export interface SessionPayload {
-  userId: string;
-  customerId?: string | null;
-  role: string;
-  sessionVersion: number;
-  exp: number;
+type DbClient = typeof prisma | Prisma.TransactionClient;
+
+export interface CreatedUserSession {
+  rawToken: string;
+  maxAgeSeconds: number;
+  expiresAt: Date;
+  session: {
+    id: string;
+    userId: string;
+    sessionVersion: number;
+    expiresAt: Date;
+    lastActiveAt: Date;
+    createdAt: Date;
+  };
 }
 
 /**
@@ -26,96 +40,191 @@ export function generateRandomCustomerId(): string {
   return crypto.randomInt(1000, 10000).toString();
 }
 
-export function getAuthSecret(): string {
-  const secret = process.env.AUTH_SECRET;
-  if (!secret) {
-    throw new Error(
-      'AUTH_SECRET is not configured in the environment. Please set AUTH_SECRET in .env.local or your deployment environment variables.'
-    );
+/**
+ * Resolves the fixed session lifetime in seconds for a user role.
+ * CUSTOMER -> 30 days; FRONT_DESK / MANAGER (and any non-customer fallback) -> 8 hours.
+ */
+export function getSessionLifetimeSeconds(role: string): number {
+  if (role === 'CUSTOMER') {
+    return CUSTOMER_SESSION_MAX_AGE_SECONDS;
   }
-  return secret;
+  return STAFF_SESSION_MAX_AGE_SECONDS;
 }
 
-export function signSessionToken(payload: SessionPayload): string {
-  const secret = getAuthSecret();
-  const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const signature = crypto.createHmac('sha256', secret).update(data).digest('base64url');
-  return `${data}.${signature}`;
+/**
+ * Generates a cryptographically random 256-bit opaque session token.
+ */
+export function generateSessionToken(): string {
+  return crypto.randomBytes(32).toString('base64url');
 }
 
-export function verifySessionToken(token: string): SessionPayload | null {
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 2) return null;
-    const [data, signature] = parts;
-    const secret = getAuthSecret();
-    const expectedSig = crypto.createHmac('sha256', secret).update(data).digest('base64url');
-
-    const sigBuffer = Buffer.from(signature);
-    const expectedBuffer = Buffer.from(expectedSig);
-    if (sigBuffer.length !== expectedBuffer.length) return null;
-    if (!crypto.timingSafeEqual(sigBuffer, expectedBuffer)) return null;
-
-    const payload = JSON.parse(Buffer.from(data, 'base64url').toString('utf8')) as SessionPayload;
-    if (payload.exp && Date.now() > payload.exp) {
-      return null;
-    }
-    return payload;
-  } catch {
-    return null;
-  }
+/**
+ * Validates that a candidate session cookie value is a non-empty, well-formed opaque token.
+ */
+export function isValidRawSessionToken(token: unknown): token is string {
+  return typeof token === 'string' && RAW_SESSION_TOKEN_REGEX.test(token);
 }
 
-export function getSessionCookieOptions() {
+/**
+ * Computes the SHA-256 hex digest stored in Session.tokenHash.
+ */
+export function hashSessionToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
+
+export function getSessionCookieOptions(
+  maxAgeSeconds: number = CUSTOMER_SESSION_MAX_AGE_SECONDS
+) {
   return {
     name: SESSION_COOKIE_NAME,
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax' as const,
     path: '/',
-    maxAge: SESSION_MAX_AGE,
+    maxAge: maxAgeSeconds,
   };
 }
 
 /**
- * Server-side helper to verify the authenticated user from the session cookie.
- * In accordance with PRD 11.2 & BR-048, reads role, isActive, and sessionVersion
- * from the database to guarantee freshness and immediate session revocation.
+ * Creates a database-backed Session with a CSPRNG opaque token, storing only its SHA-256 hash.
+ * Database expiresAt and cookie maxAge share the exact same role-specific fixed lifetime.
  */
-export async function requireUser(allowedRoles?: string[]) {
-  const cookieStore = cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (!token) {
-    return null;
-  }
+export async function createUserSession(
+  user: { id: string; role: string; sessionVersion: number },
+  db: DbClient = prisma
+): Promise<CreatedUserSession> {
+  const maxAgeSeconds = getSessionLifetimeSeconds(user.role);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + maxAgeSeconds * 1000);
+  const rawToken = generateSessionToken();
+  const tokenHash = hashSessionToken(rawToken);
 
-  const payload = verifySessionToken(token);
-  if (!payload) {
-    return null;
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: payload.userId },
+  const session = await db.session.create({
+    data: {
+      userId: user.id,
+      tokenHash,
+      sessionVersion: user.sessionVersion,
+      expiresAt,
+      lastActiveAt: now,
+      createdAt: now,
+    },
     select: {
       id: true,
-      customerId: true,
-      email: true,
-      name: true,
-      phone: true,
-      role: true,
-      isActive: true,
+      userId: true,
       sessionVersion: true,
-      emailVerified: true,
+      expiresAt: true,
+      lastActiveAt: true,
       createdAt: true,
     },
   });
 
+  return {
+    rawToken,
+    maxAgeSeconds,
+    expiresAt,
+    session,
+  };
+}
+
+/**
+ * Revokes a single session matching the raw cookie token (used for single-device sign-out).
+ */
+export async function revokeSessionByToken(
+  rawToken: string,
+  db: DbClient = prisma
+): Promise<boolean> {
+  if (!isValidRawSessionToken(rawToken)) {
+    return false;
+  }
+
+  const tokenHash = hashSessionToken(rawToken);
+  const result = await db.session.deleteMany({
+    where: { tokenHash },
+  });
+  return result.count > 0;
+}
+
+/**
+ * Globally revokes all active sessions for a user by incrementing User.sessionVersion
+ * and deleting all Session records belonging to that user.
+ */
+export async function revokeAllUserSessions(
+  userId: string,
+  tx?: Prisma.TransactionClient
+): Promise<void> {
+  const executeRevocation = async (client: Prisma.TransactionClient) => {
+    await client.user.update({
+      where: { id: userId },
+      data: {
+        sessionVersion: { increment: 1 },
+      },
+    });
+    await client.session.deleteMany({
+      where: { userId },
+    });
+  };
+
+  if (tx) {
+    await executeRevocation(tx);
+    return;
+  }
+
+  await prisma.$transaction(async (innerTx) => {
+    await executeRevocation(innerTx);
+  });
+}
+
+/**
+ * Server-side helper to verify the authenticated user from the database-backed session cookie.
+ * Enforces expiry, sessionVersion, active/deletion/anonymization state, customer verification,
+ * and allowedRoles, while throttling lastActiveAt updates to at most once every 5 minutes.
+ */
+export async function requireUser(allowedRoles?: string[]) {
+  const cookieStore = cookies();
+  const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!isValidRawSessionToken(rawToken)) {
+    return null;
+  }
+
+  const tokenHash = hashSessionToken(rawToken);
+  const now = new Date();
+
+  const session = await prisma.session.findUnique({
+    where: { tokenHash },
+    include: {
+      user: {
+        select: {
+          id: true,
+          customerId: true,
+          email: true,
+          name: true,
+          phone: true,
+          role: true,
+          isActive: true,
+          deletionRequestedAt: true,
+          anonymizedAt: true,
+          sessionVersion: true,
+          emailVerified: true,
+          createdAt: true,
+        },
+      },
+    },
+  });
+
+  if (!session || session.expiresAt <= now) {
+    return null;
+  }
+
+  const user = session.user;
   if (!user || !user.isActive) {
     return null;
   }
 
-  // Reject session if sessionVersion was incremented (e.g., password reset, BR-048)
-  if (user.sessionVersion !== payload.sessionVersion) {
+  if (user.deletionRequestedAt != null || user.anonymizedAt != null) {
+    return null;
+  }
+
+  if (session.sessionVersion !== user.sessionVersion) {
     return null;
   }
 
@@ -128,6 +237,35 @@ export async function requireUser(allowedRoles?: string[]) {
     return null;
   }
 
-  return user;
-}
+  // Conditional throttled lastActiveAt update (never extends fixed expiresAt)
+  const throttleCutoff = new Date(now.getTime() - LAST_ACTIVE_THROTTLE_MS);
+  if (session.lastActiveAt <= throttleCutoff) {
+    await prisma.session
+      .updateMany({
+        where: {
+          id: session.id,
+          lastActiveAt: { lte: throttleCutoff },
+        },
+        data: { lastActiveAt: now },
+      })
+      .catch((err) => {
+        console.warn(
+          'Failed to update session lastActiveAt:',
+          err instanceof Error ? err.message : 'Unknown error'
+        );
+      });
+  }
 
+  return {
+    id: user.id,
+    customerId: user.customerId,
+    email: user.email,
+    name: user.name,
+    phone: user.phone,
+    role: user.role,
+    isActive: user.isActive,
+    sessionVersion: user.sessionVersion,
+    emailVerified: user.emailVerified,
+    createdAt: user.createdAt,
+  };
+}

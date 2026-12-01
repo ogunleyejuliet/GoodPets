@@ -302,8 +302,13 @@ async function runUnitTests() {
     '@/lib/prisma': mockDb,
     '@prisma/client': { ServiceType: { GROOMING: 'GROOMING', DAYCARE: 'DAYCARE', BOARDING: 'BOARDING' } },
     '@/lib/auth': {
-      signSessionToken: () => 'mock-jwt-token',
-      getSessionCookieOptions: () => ({ name: 'goodpets_session', httpOnly: true, path: '/' }),
+      createUserSession: async () => ({
+        rawToken: 'mock-opaque-session-token-with-32plus-chars',
+        maxAgeSeconds: 30 * 24 * 60 * 60,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        session: {},
+      }),
+      getSessionCookieOptions: (maxAge = 30 * 24 * 60 * 60) => ({ name: 'goodpets_session', httpOnly: true, path: '/', maxAge }),
       generateRandomCustomerId: () => '7391',
       requireUser: async () => mockAuthUser,
     },

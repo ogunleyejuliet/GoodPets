@@ -67,20 +67,23 @@ enum BookingStatus {
 // ---------- Users and Authentication ----------
 
 model User {
-  id             String    @id @default(cuid())
-  customerId     String?   @unique @db.VarChar(4)
-  email          String    @unique
-  emailVerified  DateTime?
-  passwordHash   String? // Argon2id hash; null for staff until initialized
-  sessionVersion Int       @default(1) // incremented on password reset or deactivation to invalidate active JWTs
-  name           String?
-  phone          String?
-  role           Role      @default(CUSTOMER)
-  isActive       Boolean   @default(true)
-  anonymizedAt   DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  id                  String    @id @default(cuid())
+  customerId          String?   @unique @db.VarChar(4)
+  email               String    @unique
+  emailVerified       DateTime?
+  passwordHash        String? // Argon2id hash; null for staff until initialized
+  sessionVersion      Int       @default(1) // incremented on password reset or deactivation to invalidate active JWTs
+  name                String?
+  phone               String?
+  role                Role      @default(CUSTOMER)
+  isActive            Boolean   @default(true)
+  deletionRequestedAt DateTime?
+  scheduledPurgeAt    DateTime?
+  anonymizedAt        DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
+  sessions                    Session[]
   authTokens                  AuthToken[]
   emailOutbox                 EmailOutbox[]
   pets                        Pet[]
@@ -97,6 +100,22 @@ model User {
   conversations               Conversation[]
 
   @@index([role])
+  @@index([scheduledPurgeAt])
+}
+
+model Session {
+  id             String   @id @default(cuid())
+  userId         String
+  tokenHash      String   @unique // SHA-256 hex digest of the cryptographically random session token
+  sessionVersion Int
+  expiresAt      DateTime
+  lastActiveAt   DateTime @default(now())
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model AuthToken {

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { verify } from '@node-rs/argon2';
 import {
-  signSessionToken,
+  createUserSession,
   getSessionCookieOptions,
 } from '@/lib/auth';
 import {
@@ -104,6 +104,8 @@ export async function POST(request: NextRequest) {
         passwordHash: true,
         role: true,
         isActive: true,
+        deletionRequestedAt: true,
+        anonymizedAt: true,
         sessionVersion: true,
         emailVerified: true,
       },
@@ -163,8 +165,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 6. Verify account active state
-    if (!user.isActive) {
+    // 6. Verify account active state (and reject accounts pending deletion or anonymized)
+    if (!user.isActive || user.deletionRequestedAt != null || user.anonymizedAt != null) {
       return NextResponse.json(
         { success: false, error: 'Account is deactivated. Please contact support.' },
         { status: 403 }
@@ -182,20 +184,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 6. Issue session cookie
-    const token = signSessionToken({
-      userId: user.id,
-      customerId: user.customerId,
+    // 7. Create database-backed session and set HTTP-only cookie with role-specific expiry
+    const { rawToken, maxAgeSeconds } = await createUserSession({
+      id: user.id,
       role: user.role,
       sessionVersion: user.sessionVersion,
-      exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
     });
 
     console.log(
       `[${timestamp}] POST /api/auth/signin - Status: 200 - User signed in successfully - ID: ${user.id} - Role: ${user.role}`
     );
 
-    const cookieOpts = getSessionCookieOptions();
+    const cookieOpts = getSessionCookieOptions(maxAgeSeconds);
     const response = NextResponse.json({
       success: true,
       user: {
@@ -207,7 +207,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    response.cookies.set(cookieOpts.name, token, cookieOpts);
+    response.cookies.set(cookieOpts.name, rawToken, cookieOpts);
 
     return response;
   } catch (error) {

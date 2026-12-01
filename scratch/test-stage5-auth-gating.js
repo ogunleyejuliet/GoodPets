@@ -107,8 +107,18 @@ async function main() {
     parallelism: 1,
   });
 
-  // Mock DB store for users
+  // Mock DB store for users and sessions
   const mockUsers = new Map();
+  const mockSessions = new Map();
+
+  function applySelect(obj, select) {
+    if (!select) return { ...obj };
+    const res = {};
+    for (const k of Object.keys(select)) {
+      if (select[k]) res[k] = obj[k];
+    }
+    return res;
+  }
 
   const mockDb = {
     user: {
@@ -125,14 +135,53 @@ async function main() {
           }
         }
         if (!u) return null;
-        if (select) {
-          const res = {};
-          for (const k of Object.keys(select)) {
-            if (select[k]) res[k] = u[k];
+        return applySelect(u, select);
+      },
+    },
+    session: {
+      async create({ data, select }) {
+        const record = {
+          id: `sess_${mockSessions.size + 1}`,
+          ...data,
+        };
+        mockSessions.set(data.tokenHash, record);
+        return applySelect(record, select);
+      },
+      async findUnique({ where, include }) {
+        const sess = mockSessions.get(where.tokenHash) || null;
+        if (!sess) return null;
+        const result = { ...sess };
+        if (include && include.user) {
+          let u = null;
+          for (const user of mockUsers.values()) {
+            if (user.id === sess.userId) {
+              u = user;
+              break;
+            }
           }
-          return res;
+          result.user = u ? applySelect(u, include.user.select) : null;
         }
-        return { ...u };
+        return result;
+      },
+      async updateMany({ where, data }) {
+        let count = 0;
+        for (const sess of mockSessions.values()) {
+          if (where.id && sess.id !== where.id) continue;
+          if (where.lastActiveAt && where.lastActiveAt.lte && !(sess.lastActiveAt <= where.lastActiveAt.lte)) continue;
+          Object.assign(sess, data);
+          count++;
+        }
+        return { count };
+      },
+      async deleteMany({ where }) {
+        let count = 0;
+        for (const [k, sess] of mockSessions.entries()) {
+          if (where.tokenHash && sess.tokenHash !== where.tokenHash) continue;
+          if (where.userId && sess.userId !== where.userId) continue;
+          mockSessions.delete(k);
+          count++;
+        }
+        return { count };
       },
     },
     pet: {
@@ -205,7 +254,7 @@ async function main() {
     'next/server': nextServerStub,
   });
 
-  const { requireUser, signSessionToken } = authModule;
+  const { requireUser, createUserSession } = authModule;
 
   // Seed test accounts in mockDb
   const unverifiedCustomer = {
@@ -355,13 +404,10 @@ async function main() {
   // ---------------------------------------------------------------------------
   // Test 6: An existing session for an unverified CUSTOMER is rejected by requireUser()
   // ---------------------------------------------------------------------------
-  // Forged or pre-existing session token referencing an unverified customer
-  const unverifiedSessionToken = signSessionToken({
-    userId: unverifiedCustomer.id,
-    customerId: unverifiedCustomer.customerId,
+  const { rawToken: unverifiedSessionToken } = await createUserSession({
+    id: unverifiedCustomer.id,
     role: 'CUSTOMER',
     sessionVersion: 1,
-    exp: Date.now() + 60000,
   });
 
   currentCookieToken = unverifiedSessionToken;
@@ -396,12 +442,10 @@ async function main() {
   // ---------------------------------------------------------------------------
   // Test 8: A verified CUSTOMER retains access to protected customer features
   // ---------------------------------------------------------------------------
-  const verifiedSessionToken = signSessionToken({
-    userId: verifiedCustomer.id,
-    customerId: verifiedCustomer.customerId,
+  const { rawToken: verifiedSessionToken } = await createUserSession({
+    id: verifiedCustomer.id,
     role: 'CUSTOMER',
     sessionVersion: 1,
-    exp: Date.now() + 60000,
   });
 
   currentCookieToken = verifiedSessionToken;
@@ -419,12 +463,10 @@ async function main() {
   // ---------------------------------------------------------------------------
   // Test 9: Existing role-based authorization remains enforced
   // ---------------------------------------------------------------------------
-  const frontDeskSessionToken = signSessionToken({
-    userId: frontDeskStaff.id,
-    customerId: null,
+  const { rawToken: frontDeskSessionToken } = await createUserSession({
+    id: frontDeskStaff.id,
     role: 'FRONT_DESK',
     sessionVersion: 1,
-    exp: Date.now() + 60000,
   });
 
   currentCookieToken = frontDeskSessionToken;

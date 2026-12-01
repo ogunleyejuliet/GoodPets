@@ -1,45 +1,37 @@
 import { NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
-import { requireUser, getSessionCookieOptions } from '@/lib/auth';
+import { cookies } from 'next/headers';
+import {
+  SESSION_COOKIE_NAME,
+  getSessionCookieOptions,
+  revokeSessionByToken,
+} from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 // POST /api/auth/signout
-// Invalidates active session on the server via sessionVersion increment (BR-048) and clears the cookie
+// Revokes only the current database Session matching the cookie token and clears the browser cookie
 export async function POST() {
-  try {
-    const user = await requireUser();
+  const clearCookieOpts = getSessionCookieOptions(0);
 
-    // If an active user session was found, invalidate it on the server
-    if (user) {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          sessionVersion: { increment: 1 },
-        },
-      });
-      console.log(`POST /api/auth/signout - Invalidated session for user: ${user.id} (sessionVersion incremented)`);
+  try {
+    const cookieStore = cookies();
+    const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+
+    if (rawToken) {
+      const revoked = await revokeSessionByToken(rawToken);
+      if (revoked) {
+        console.log('POST /api/auth/signout - Revoked current database session');
+      }
     }
 
-    const cookieOpts = getSessionCookieOptions();
     const response = NextResponse.json({ success: true, message: 'Signed out successfully' });
-
-    // Clear session cookie in browser
-    response.cookies.set(cookieOpts.name, '', {
-      ...cookieOpts,
-      maxAge: 0,
-    });
-
+    response.cookies.set(clearCookieOpts.name, '', clearCookieOpts);
     return response;
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     console.error(`POST /api/auth/signout - Error: ${errorMessage}`);
-    const cookieOpts = getSessionCookieOptions();
     const response = NextResponse.json({ success: true, message: 'Signed out' });
-    response.cookies.set(cookieOpts.name, '', {
-      ...cookieOpts,
-      maxAge: 0,
-    });
+    response.cookies.set(clearCookieOpts.name, '', clearCookieOpts);
     return response;
   }
 }
