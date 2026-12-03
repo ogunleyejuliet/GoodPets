@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
@@ -141,6 +141,13 @@ export default function BookingPage() {
 
   // Authentication state
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState<boolean>(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+  const activeUserIdRef = useRef<string | null>(null);
+  const stepRef = useRef<number>(1);
+  const authCheckSeqRef = useRef<number>(0);
+  const petFetchSeqRef = useRef<number>(0);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [authLoading, setAuthLoading] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -251,11 +258,126 @@ export default function BookingPage() {
   const [verifyingPayment, setVerifyingPayment] = useState<boolean>(false);
   const [holdRemainingSeconds, setHoldRemainingSeconds] = useState<number | null>(null);
 
+  // Clear user-scoped state when switching accounts or losing session validity
+  const resetUserScopedBookingState = useCallback(() => {
+    petFetchSeqRef.current += 1;
+    setPets([]);
+    setSelectedPet('');
+    setPetsError(null);
+    setLoadingPets(false);
+    setShowAddPetForm(false);
+    setNewPetName('');
+    setNewPetBreed('');
+    setNewPetWeight('');
+    setNewPetCareNotes('');
+    setSavePetError(null);
+    setReviewData(null);
+    setReviewError(null);
+    setBookingIdempotencyKey('');
+    setCreatedBooking(null);
+    setCreateBookingError(null);
+    setPaymentError(null);
+    setConfirmedBookingData(null);
+    setPaymentStatusDetails(null);
+    setHoldRemainingSeconds(null);
+  }, []);
+
+  // Revalidate server session via GET /api/auth/me with monotonic sequence guard against stale responses
+  const revalidateSession = useCallback(async (): Promise<{
+    user: UserProfile | null;
+    accountChanged: boolean;
+    sessionLost: boolean;
+  }> => {
+    const reqSeq = ++authCheckSeqRef.current;
+    const previousUserId = activeUserIdRef.current;
+
+    try {
+      const res = await fetch('/api/auth/me', { cache: 'no-store' });
+      const data = await res.json();
+
+      // Discard out-of-order responses from older in-flight checks
+      if (reqSeq !== authCheckSeqRef.current) {
+        return { user: null, accountChanged: false, sessionLost: false };
+      }
+
+      if (res.ok && data?.authenticated && data?.user) {
+        const authUser: UserProfile = {
+          id: data.user.id,
+          customerId: data.user.customerId,
+          name: data.user.name || data.user.email.split('@')[0],
+          email: data.user.email,
+          role: data.user.role,
+        };
+
+        const accountChanged =
+          previousUserId !== null &&
+          authUser.id !== undefined &&
+          previousUserId !== authUser.id;
+
+        activeUserIdRef.current = authUser.id ?? null;
+        setUser(authUser);
+        if (typeof window !== 'undefined') {
+          sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
+        }
+
+        if (accountChanged) {
+          resetUserScopedBookingState();
+          setSignOutError(null);
+          setSessionNotice(
+            `Active account changed to ${authUser.name}. Your previous pet selection and booking details were cleared—please review your pet and booking details before continuing.`
+          );
+          if (stepRef.current >= 4) {
+            setStep(4);
+          }
+        } else if (stepRef.current === 3) {
+          setStep(4);
+        }
+
+        return { user: authUser, accountChanged, sessionLost: false };
+      }
+
+      // Session is missing, expired, or invalidated
+      const sessionLost = previousUserId !== null;
+      activeUserIdRef.current = null;
+      setUser(null);
+      if (typeof window !== 'undefined') {
+        sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      }
+
+      if (sessionLost) {
+        resetUserScopedBookingState();
+        setSignOutError(null);
+        setSessionNotice(
+          'Your previous session is no longer active. Please sign in to continue.'
+        );
+        if (stepRef.current >= 4) {
+          setAuthMode('signin');
+          setStep(3);
+        }
+      }
+
+      return { user: null, accountChanged: false, sessionLost };
+    } catch {
+      return { user: null, accountChanged: false, sessionLost: false };
+    }
+  }, [resetUserScopedBookingState]);
+
+  // Keep stepRef synchronized with latest step
+  useEffect(() => {
+    stepRef.current = step;
+  }, [step]);
+
   // Validate selections and advance to Stage 3 Review
   const handleProceedToReview = async () => {
     if (!service || !selectedPet) return;
     setLoadingReview(true);
     setReviewError(null);
+
+    const { user: verifiedUser, accountChanged } = await revalidateSession();
+    if (!verifiedUser || accountChanged) {
+      setLoadingReview(false);
+      return;
+    }
 
     const payload = {
       petId: selectedPet,
@@ -305,6 +427,12 @@ export default function BookingPage() {
     if (!service || !selectedPet || !reviewData) return;
     setCreatingBooking(true);
     setCreateBookingError(null);
+
+    const { user: verifiedUser, accountChanged } = await revalidateSession();
+    if (!verifiedUser || accountChanged) {
+      setCreatingBooking(false);
+      return;
+    }
 
     const key =
       bookingIdempotencyKey ||
@@ -361,6 +489,12 @@ export default function BookingPage() {
     if (!createdBooking) return;
     setInitializingPayment(true);
     setPaymentError(null);
+
+    const { user: verifiedUser, accountChanged } = await revalidateSession();
+    if (!verifiedUser || accountChanged) {
+      setInitializingPayment(false);
+      return;
+    }
 
     try {
       const callbackUrl =
@@ -463,35 +597,16 @@ export default function BookingPage() {
       const savedAuth = sessionStorage.getItem(AUTH_STORAGE_KEY);
       if (savedAuth) {
         try {
-          setUser(JSON.parse(savedAuth));
+          const parsedAuth = JSON.parse(savedAuth) as UserProfile;
+          activeUserIdRef.current = parsedAuth?.id ?? null;
+          setUser(parsedAuth);
         } catch {
           // ignore
         }
       }
 
       // Verify real server session and update/revoke as appropriate
-      fetch('/api/auth/me')
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.authenticated && data.user) {
-            const authUser: UserProfile = {
-              id: data.user.id,
-              customerId: data.user.customerId,
-              name: data.user.name || data.user.email.split('@')[0],
-              email: data.user.email,
-              role: data.user.role,
-            };
-            setUser(authUser);
-            sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
-            setStep((currentStep) => (currentStep === 3 ? 4 : currentStep));
-          } else {
-            setUser(null);
-            sessionStorage.removeItem(AUTH_STORAGE_KEY);
-          }
-        })
-        .catch(() => {
-          // keep local session if server check unreachable
-        });
+      void revalidateSession();
 
       // Check URL search params for service preselection
       const params = new URLSearchParams(window.location.search);
@@ -525,7 +640,29 @@ export default function BookingPage() {
         setStep(2);
       }
     }
-  }, []);
+  }, [revalidateSession]);
+
+  // Revalidate active session when tab regains focus, becomes visible, or restores from bfcache
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleSessionSync = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (activeUserIdRef.current !== null || stepRef.current >= 3) {
+        void revalidateSession();
+      }
+    };
+
+    window.addEventListener('focus', handleSessionSync);
+    window.addEventListener('pageshow', handleSessionSync);
+    document.addEventListener('visibilitychange', handleSessionSync);
+
+    return () => {
+      window.removeEventListener('focus', handleSessionSync);
+      window.removeEventListener('pageshow', handleSessionSync);
+      document.removeEventListener('visibilitychange', handleSessionSync);
+    };
+  }, [revalidateSession]);
 
   // If user becomes authenticated and wizard is on Step 3 (auth gate), advance to Step 4
   useEffect(() => {
@@ -604,13 +741,28 @@ export default function BookingPage() {
     }
   };
 
-  // Fetch customer's pets from database
-  const fetchPets = useCallback(async () => {
+  // Fetch customer's pets from database (guarded against cross-tab user changes & stale responses)
+  const fetchPets = useCallback(async (expectedUserId?: string) => {
+    const targetUserId = expectedUserId ?? activeUserIdRef.current;
+    if (!targetUserId) return;
+
+    const reqSeq = ++petFetchSeqRef.current;
     setLoadingPets(true);
     setPetsError(null);
     try {
-      const res = await fetch('/api/pets');
+      const res = await fetch('/api/pets', { cache: 'no-store' });
       const data = await res.json();
+
+      // Discard stale response or response returned after account changed
+      if (reqSeq !== petFetchSeqRef.current || activeUserIdRef.current !== targetUserId) {
+        return;
+      }
+
+      if (res.status === 401) {
+        void revalidateSession();
+        return;
+      }
+
       if (res.ok && data.success) {
         setPets(data.pets);
         if (data.pets.length > 0) {
@@ -625,18 +777,36 @@ export default function BookingPage() {
         setPetsError(data.error || 'Failed to load saved pets');
       }
     } catch {
-      setPetsError('Unable to connect to the server to load pets.');
+      if (reqSeq === petFetchSeqRef.current && activeUserIdRef.current === targetUserId) {
+        setPetsError('Unable to connect to the server to load pets.');
+      }
     } finally {
-      setLoadingPets(false);
+      if (reqSeq === petFetchSeqRef.current) {
+        setLoadingPets(false);
+      }
     }
-  }, []);
+  }, [revalidateSession]);
 
-  // Fetch pets whenever user is signed in and step 4 or 5 is active
+  // Revalidate session and fetch pets whenever signed-in user enters or views step 4 or 5
   useEffect(() => {
-    if (user && (step === 4 || step === 5)) {
-      fetchPets();
+    if (!user || (step !== 4 && step !== 5)) {
+      return;
     }
-  }, [user, step, fetchPets]);
+
+    let cancelled = false;
+    const syncAndLoadPets = async () => {
+      const { user: verifiedUser, accountChanged } = await revalidateSession();
+      if (cancelled || !verifiedUser || accountChanged) {
+        return;
+      }
+      await fetchPets(verifiedUser.id);
+    };
+
+    void syncAndLoadPets();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, step, revalidateSession, fetchPets]);
 
   // Fetch Grooming Slots
   const fetchGroomingAvailability = useCallback(async (date: string) => {
@@ -836,6 +1006,8 @@ export default function BookingPage() {
       }
 
       setAuthLoading(false);
+      authCheckSeqRef.current += 1;
+      petFetchSeqRef.current += 1;
       const loggedUser: UserProfile = {
         id: data.user.id,
         customerId: data.user.customerId,
@@ -843,6 +1015,9 @@ export default function BookingPage() {
         email: data.user.email,
         role: data.user.role,
       };
+      activeUserIdRef.current = loggedUser.id ?? null;
+      setSessionNotice(null);
+      setSignOutError(null);
       setUser(loggedUser);
       if (typeof window !== 'undefined') {
         sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
@@ -1050,17 +1225,52 @@ export default function BookingPage() {
   };
 
   const handleSignOut = async () => {
-    setUser(null);
-    setSelectedPet('');
-    setPets([]);
-    setStep(3); // Return to auth gate upon signing out
-    if (typeof window !== 'undefined') {
-      sessionStorage.removeItem(AUTH_STORAGE_KEY);
-    }
+    if (signingOut) return;
+    setSigningOut(true);
+    setSignOutError(null);
+
     try {
-      await fetch('/api/auth/signout', { method: 'POST' });
+      const res = await fetch('/api/auth/signout', {
+        method: 'POST',
+        cache: 'no-store',
+      });
+      let data: { success?: boolean; error?: string } | null = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+
+      if (!res.ok || !data?.success) {
+        setSignOutError(
+          data?.error ||
+            'Could not confirm sign-out with the server. Your session is still active on this device; please check your connection and try again.'
+        );
+        if (typeof window !== 'undefined') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        return;
+      }
+
+      authCheckSeqRef.current += 1;
+      activeUserIdRef.current = null;
+      setUser(null);
+      setSessionNotice(null);
+      setSignOutError(null);
+      resetUserScopedBookingState();
+      setStep(3); // Return to auth gate upon confirmed sign-out
+      if (typeof window !== 'undefined') {
+        sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      }
     } catch {
-      // ignore
+      setSignOutError(
+        'Could not confirm sign-out with the server due to a network error. Your session is still active on this device; please reconnect and try again.'
+      );
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    } finally {
+      setSigningOut(false);
     }
   };
 
@@ -1088,6 +1298,12 @@ export default function BookingPage() {
     }
 
     setSavingPet(true);
+    const { user: verifiedUser, accountChanged } = await revalidateSession();
+    if (!verifiedUser || accountChanged) {
+      setSavingPet(false);
+      return;
+    }
+
     try {
       const res = await fetch('/api/pets', {
         method: 'POST',
@@ -1162,11 +1378,13 @@ export default function BookingPage() {
                   <span className="w-2 h-2 rounded-full bg-success"></span>
                   <span className="max-w-[120px] truncate">{user.name}</span>
                   <button
-                    onClick={handleSignOut}
-                    className="text-primary hover:underline ml-1 font-semibold"
+                    type="button"
+                    disabled={signingOut}
+                    onClick={() => void handleSignOut()}
+                    className="text-primary hover:underline ml-1 font-semibold disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                     title="Sign Out"
                   >
-                    Sign out
+                    {signingOut ? 'Signing out...' : 'Sign out'}
                   </button>
                 </div>
               ) : (
@@ -1187,6 +1405,57 @@ export default function BookingPage() {
 
       {/* Main Flow Content */}
       <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+        {signOutError && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="mb-6 p-4 rounded-xl border border-error/40 bg-error-container/20 text-error flex items-start justify-between gap-4 shadow-sm"
+          >
+            <div className="flex items-start gap-2.5 text-sm font-medium leading-relaxed">
+              <CautionIcon className="w-5 h-5 text-error shrink-0 mt-0.5" />
+              <div>
+                <strong className="font-bold">Sign-out failed:</strong> {signOutError}
+              </div>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={() => void handleSignOut()}
+                className="text-xs font-bold text-primary hover:underline disabled:opacity-50 cursor-pointer"
+              >
+                {signingOut ? 'Retrying...' : 'Retry Sign out'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSignOutError(null)}
+                className="text-xs font-semibold text-on-surface-variant hover:underline cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
+        {sessionNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-6 p-4 rounded-xl border border-amber-300 bg-amber-50 text-amber-950 flex items-start justify-between gap-4 shadow-sm"
+          >
+            <div className="text-sm font-medium leading-relaxed">
+              <strong className="font-bold">Session updated:</strong> {sessionNotice}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSessionNotice(null)}
+              className="text-xs font-bold text-amber-900 hover:underline shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {/* Progress Stepper */}
         <nav aria-label="Booking progress" className="mb-8">
           <ol className="flex items-center justify-between max-w-2xl mx-auto type-label-medium font-semibold text-on-surface-variant">
@@ -2498,7 +2767,7 @@ export default function BookingPage() {
                     <span className="text-error font-medium">{petsError}</span>
                     <button
                       type="button"
-                      onClick={fetchPets}
+                      onClick={() => void fetchPets()}
                       className="font-bold text-primary hover:underline ml-3"
                     >
                       Retry

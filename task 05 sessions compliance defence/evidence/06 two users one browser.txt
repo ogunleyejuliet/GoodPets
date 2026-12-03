@@ -1,0 +1,35 @@
+Test Accounts
+
+User A
+
+Name: Test Customer A
+
+Email: test.customer.a.7e3fb3@example.com
+
+Customer ID: 6068
+
+Pet: Test Pet A
+
+User B
+
+Name: Test Customer B
+
+Email: test.customer.b.7e3fb3@example.com
+
+Customer ID: 7004
+
+Pet: Test Pet B
+
+Test Procedure and Results
+
+Signed in as Test Customer A in Tab 1. The application displayed Test Customer A and Test Pet A.
+
+Opened Tab 2 in the same Chrome profile and signed in as Test Customer B. The application displayed Test Customer B and Test Pet B.
+
+Returned to Tab 1. The application detected the account change and synchronised the active customer session.
+
+Tab 1 updated to Test Customer B and displayed Test Pet B.
+
+The application displayed the session-updated notice and returned the booking wizard to Step 4.
+
+Continued to booking review. POST /api/bookings/review returned HTTP 200 OK.

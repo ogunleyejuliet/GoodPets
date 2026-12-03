@@ -30,8 +30,13 @@ export async function POST() {
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     console.error(`POST /api/auth/signout - Error: ${errorMessage}`);
-    const response = NextResponse.json({ success: true, message: 'Signed out' });
-    response.cookies.set(clearCookieOpts.name, '', clearCookieOpts);
-    return response;
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          'Could not confirm sign-out with the server. Your session may still be active; please try again.',
+      },
+      { status: 500 }
+    );
   }
 }
