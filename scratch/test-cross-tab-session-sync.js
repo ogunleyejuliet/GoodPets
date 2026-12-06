@@ -330,8 +330,6 @@ async function runTests() {
                 quantityUnit: 'session',
                 quantity: 1,
                 formattedSubtotal: '₦15,000',
-                taxRatePercent: 0,
-                formattedTax: '₦0',
                 totalKobo: 1500000,
                 formattedTotal: '₦15,000',
               },

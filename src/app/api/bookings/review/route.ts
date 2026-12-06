@@ -355,7 +355,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 6. Trusted Server-side Price & 2% Tax Calculation
+    // 6. Trusted Server-side Price Calculation
     const petWeight = pet.weightKg !== null ? Number(pet.weightKg) : null;
     const dogSizeTier = pet.species === 'DOG' ? calculateDogSizeTier(petWeight) : null;
 
@@ -365,7 +365,6 @@ export async function POST(request: NextRequest) {
       weightKg: petWeight,
       groomingPackage: groomingPackage as GroomingPackage,
       quantity,
-      includeTax: true,
     });
 
     // 7. Assemble Verified Booking Review Payload
@@ -389,13 +388,10 @@ export async function POST(request: NextRequest) {
           quantity: priceResult.quantity,
           quantityUnit,
           subtotalKobo: priceResult.subtotalKobo,
-          taxKobo: priceResult.taxKobo,
-          taxRatePercent: priceResult.taxRatePercent,
-          totalKobo: priceResult.totalWithTaxKobo,
+          totalKobo: priceResult.totalKobo,
           formattedUnitPrice: priceResult.formattedUnitPrice,
           formattedSubtotal: priceResult.formattedSubtotal,
-          formattedTax: priceResult.formattedTax,
-          formattedTotal: priceResult.formattedTotalWithTax,
+          formattedTotal: priceResult.formattedTotal,
         },
         policies: {
           cancellation: 'No cancellations or refunds exist for confirmed bookings (BR-019).',

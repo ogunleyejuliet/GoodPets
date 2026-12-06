@@ -147,7 +147,6 @@ export interface PriceCalculationParams {
   weightKg?: number | null;
   groomingPackage?: GroomingPackage | null;
   quantity?: number; // Days for daycare, Nights for boarding, 1 for grooming
-  includeTax?: boolean; // Stage 3 Booking Review shows 2% tax; Stage 4 persisted Booking keeps totalKobo = unitPriceKobo * quantity
 }
 
 export interface PriceCalculationResult {
@@ -155,15 +154,10 @@ export interface PriceCalculationResult {
   unitPriceKobo: number;
   quantity: number;
   subtotalKobo: number;
-  taxKobo: number;
-  taxRatePercent: number;
-  totalWithTaxKobo: number;
   totalKobo: number;
   sizeTier: SizeTier | null;
   formattedUnitPrice: string;
   formattedSubtotal: string;
-  formattedTax: string;
-  formattedTotalWithTax: string;
   formattedTotal: string;
 }
 
@@ -328,7 +322,7 @@ export function calculatePriceFromItems(
   params: PriceCalculationParams,
   priceItems: PriceItemRecord[] | Record<string, PriceItemRecord> | null | undefined
 ): PriceCalculationResult {
-  const { quantity = 1, includeTax = false } = params;
+  const { quantity = 1 } = params;
 
   if (!Number.isInteger(quantity) || quantity < 1) {
     throw new PriceValidationError('Quantity must be a positive integer of at least 1', 'INVALID_QUANTITY');
@@ -363,25 +357,17 @@ export function calculatePriceFromItems(
 
   const unitPriceKobo = rawItem.amountKobo;
   const subtotalKobo = unitPriceKobo * quantity;
-  const taxRatePercent = 2;
-  const taxKobo = includeTax ? Math.round((subtotalKobo * taxRatePercent) / 100) : 0;
-  const totalWithTaxKobo = subtotalKobo + taxKobo;
-  const totalKobo = includeTax ? totalWithTaxKobo : subtotalKobo;
+  const totalKobo = subtotalKobo;
 
   return {
     priceKey,
     unitPriceKobo,
     quantity,
     subtotalKobo,
-    taxKobo,
-    taxRatePercent: includeTax ? taxRatePercent : 0,
-    totalWithTaxKobo,
     totalKobo,
     sizeTier,
     formattedUnitPrice: formatNaira(unitPriceKobo),
     formattedSubtotal: formatNaira(subtotalKobo),
-    formattedTax: formatNaira(taxKobo),
-    formattedTotalWithTax: formatNaira(totalWithTaxKobo),
     formattedTotal: formatNaira(totalKobo),
   };
 }

@@ -1,4 +1,31 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
+
+function loadEnvDefaults() {
+  const applyFile = (filePath, override) => {
+    if (!fs.existsSync(filePath)) return;
+    for (const rawLine of fs.readFileSync(filePath, 'utf8').split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq === -1) continue;
+      const key = line.slice(0, eq).trim();
+      let val = line.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (override || !(key in process.env)) {
+        process.env[key] = val;
+      }
+    }
+  };
+  const shellHadDbUrl = Boolean(process.env.DATABASE_URL);
+  applyFile(path.resolve(process.cwd(), '.env'), !shellHadDbUrl);
+  applyFile(path.resolve(process.cwd(), '.env.local'), !shellHadDbUrl);
+}
+
+loadEnvDefaults();
 
 const prisma = new PrismaClient();
 

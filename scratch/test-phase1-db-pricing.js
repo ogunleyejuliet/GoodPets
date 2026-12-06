@@ -295,7 +295,6 @@ async function run() {
       weightKg: 14,
       groomingPackage: 'FULL',
       quantity: 1,
-      includeTax: true,
     });
     const creationCalc = await serverPricing.calculateBookingPriceFromDb({
       serviceType: 'GROOMING',
@@ -303,14 +302,15 @@ async function run() {
       weightKg: 14,
       groomingPackage: 'FULL',
       quantity: 1,
-      includeTax: false,
     });
 
     assert.strictEqual(reviewCalc.unitPriceKobo, 2950000);
     assert.strictEqual(creationCalc.unitPriceKobo, 2950000);
     assert.strictEqual(reviewCalc.subtotalKobo, creationCalc.subtotalKobo);
+    assert.strictEqual(reviewCalc.totalKobo, 2950000);
     assert.strictEqual(creationCalc.totalKobo, 2950000);
-    assert.strictEqual(reviewCalc.taxKobo, Math.round((2950000 * 2) / 100));
+    assert.strictEqual('taxKobo' in reviewCalc, false);
+    assert.strictEqual('taxRatePercent' in reviewCalc, false);
   });
 
   // 6. Dog -> Cat package compatibility & UI / Server enforcement

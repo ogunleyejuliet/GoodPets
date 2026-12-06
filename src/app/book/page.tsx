@@ -1481,18 +1481,28 @@ export default function BookingPage() {
               </Link>
 
               {user ? (
-                <div className="flex items-center gap-3 bg-surface-container-low px-3.5 py-1.5 rounded-full border border-outline-variant text-xs font-bold text-on-surface">
-                  <span className="w-2 h-2 rounded-full bg-success"></span>
-                  <span className="max-w-[120px] truncate">{user.name}</span>
-                  <button
-                    type="button"
-                    disabled={signingOut}
-                    onClick={() => void handleSignOut()}
-                    className="text-primary hover:underline ml-1 font-semibold disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-                    title="Sign Out"
-                  >
-                    {signingOut ? 'Signing out...' : 'Sign out'}
-                  </button>
+                <div className="flex items-center gap-3">
+                  {(!user.role || user.role === 'CUSTOMER') && (
+                    <Link
+                      href="/dashboard"
+                      className="type-label-large text-primary hover:text-on-primary-container px-3 py-1.5 rounded-full transition-colors"
+                    >
+                      My Dashboard
+                    </Link>
+                  )}
+                  <div className="flex items-center gap-3 bg-surface-container-low px-3.5 py-1.5 rounded-full border border-outline-variant text-xs font-bold text-on-surface">
+                    <span className="w-2 h-2 rounded-full bg-success"></span>
+                    <span className="max-w-[120px] truncate">{user.name}</span>
+                    <button
+                      type="button"
+                      disabled={signingOut}
+                      onClick={() => void handleSignOut()}
+                      className="text-primary hover:underline ml-1 font-semibold disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+                      title="Sign Out"
+                    >
+                      {signingOut ? 'Signing out...' : 'Sign out'}
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <button
@@ -4068,16 +4078,6 @@ export default function BookingPage() {
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between py-1">
-                  <span className="text-on-surface-variant font-medium flex items-center gap-1.5">
-                    <span>Applicable Tax ({reviewData.pricing.taxRatePercent}%)</span>
-                    <span className="text-[10px] text-on-surface-variant/70">(Lagos State Standard)</span>
-                  </span>
-                  <span className="type-body-medium font-bold text-on-surface">
-                    {reviewData.pricing.formattedTax}
-                  </span>
-                </div>
-
                 <div className="pt-3 flex items-center justify-between bg-surface-container-low rounded-xl px-4 py-3">
                   <div>
                     <span className="type-label-large font-bold text-on-surface block">
@@ -4333,6 +4333,12 @@ export default function BookingPage() {
                 {/* Actions */}
                 <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-4">
                   <Link
+                    href="/dashboard"
+                    className="w-full sm:w-auto px-6 py-3 rounded-full border border-primary text-xs font-bold text-primary hover:bg-primary-container/30 transition-colors text-center"
+                  >
+                    Go to My Dashboard
+                  </Link>
+                  <Link
                     href="/"
                     className="w-full sm:w-auto px-6 py-3 rounded-full border border-outline hover:border-primary text-xs font-bold text-on-surface hover:text-primary transition-colors text-center"
                   >
@@ -4397,6 +4403,12 @@ export default function BookingPage() {
                 </div>
 
                 <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-4">
+                  <Link
+                    href="/dashboard"
+                    className="w-full sm:w-auto px-6 py-3 rounded-full border border-primary text-xs font-bold text-primary hover:bg-primary-container/30 transition-colors text-center"
+                  >
+                    Go to My Dashboard
+                  </Link>
                   <Link
                     href="/"
                     className="w-full sm:w-auto px-6 py-3 rounded-full bg-primary text-on-primary hover:brightness-105 text-xs font-bold transition-all text-center"

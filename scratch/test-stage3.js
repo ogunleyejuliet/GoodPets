@@ -1,5 +1,5 @@
 // Good Pets - Stage 3 Automated Verification Suite
-// Tests Booking Review endpoint, server-side validation, 2% tax, policies, and data isolation
+// Tests Booking Review endpoint, server-side validation, zero-tax pricing, policies, and data isolation
 
 const assert = require('assert');
 
@@ -38,70 +38,57 @@ async function runStage3Tests() {
     { priceKey: 'GROOMING:DOG:MEDIUM:FULL', serviceType: 'GROOMING', species: 'DOG', groomingPackage: 'FULL', sizeTier: 'MEDIUM', amountKobo: 2700000, isActive: true },
   ]);
 
-  // 1. Pricing and 2% Tax Unit Tests
-  test('Stage 3 Pricing: Dog Grooming Medium Full Groom (₦27,000) + 2% tax (₦540) = ₦27,540', () => {
+  // 1. Zero-Tax Pricing Unit Tests
+  test('Stage 3 Pricing: Dog Grooming Medium Full Groom = ₦27,000 (no tax)', () => {
     const res = calculatePrice({
       serviceType: 'GROOMING',
       species: 'DOG',
       weightKg: 15.0,
       groomingPackage: 'FULL',
-      includeTax: true,
       priceItems: testPriceItems,
     });
     assert.strictEqual(res.unitPriceKobo, 2700000);
     assert.strictEqual(res.subtotalKobo, 2700000);
-    assert.strictEqual(res.taxKobo, 54000);
-    assert.strictEqual(res.taxRatePercent, 2);
-    assert.strictEqual(res.totalKobo, 2754000);
+    assert.strictEqual(res.totalKobo, 2700000);
     assert.strictEqual(res.formattedSubtotal, '₦27,000');
-    assert.strictEqual(res.formattedTax, '₦540');
-    assert.strictEqual(res.formattedTotal, '₦27,540');
+    assert.strictEqual(res.formattedTotal, '₦27,000');
+    assert.strictEqual('taxKobo' in res, false);
   });
 
-  test('Stage 3 Pricing: 3-day Daycare (₦36,000) + 2% tax (₦720) = ₦36,720', () => {
+  test('Stage 3 Pricing: 3-day Daycare = ₦36,000 (no tax)', () => {
     const res = calculatePrice({
       serviceType: 'DAYCARE',
       species: 'DOG',
       quantity: 3,
-      includeTax: true,
       priceItems: testPriceItems,
     });
     assert.strictEqual(res.unitPriceKobo, 1200000);
     assert.strictEqual(res.quantity, 3);
     assert.strictEqual(res.subtotalKobo, 3600000);
-    assert.strictEqual(res.taxKobo, 72000);
-    assert.strictEqual(res.taxRatePercent, 2);
-    assert.strictEqual(res.totalKobo, 3672000);
+    assert.strictEqual(res.totalKobo, 3600000);
     assert.strictEqual(res.formattedSubtotal, '₦36,000');
-    assert.strictEqual(res.formattedTax, '₦720');
-    assert.strictEqual(res.formattedTotal, '₦36,720');
+    assert.strictEqual(res.formattedTotal, '₦36,000');
   });
 
-  test('Stage 3 Pricing: 7-night Boarding (₦175,000) + 2% tax (₦3,500) = ₦178,500', () => {
+  test('Stage 3 Pricing: 7-night Boarding = ₦175,000 (no tax)', () => {
     const res = calculatePrice({
       serviceType: 'BOARDING',
       species: 'DOG',
       quantity: 7,
-      includeTax: true,
       priceItems: testPriceItems,
     });
     assert.strictEqual(res.unitPriceKobo, 2500000);
     assert.strictEqual(res.quantity, 7);
     assert.strictEqual(res.subtotalKobo, 17500000);
-    assert.strictEqual(res.taxKobo, 350000);
-    assert.strictEqual(res.taxRatePercent, 2);
-    assert.strictEqual(res.totalKobo, 17850000);
+    assert.strictEqual(res.totalKobo, 17500000);
     assert.strictEqual(res.formattedSubtotal, '₦175,000');
-    assert.strictEqual(res.formattedTax, '₦3,500');
-    assert.strictEqual(res.formattedTotal, '₦178,500');
+    assert.strictEqual(res.formattedTotal, '₦175,000');
   });
 
-  test('Stage 3 Pricing: Integer kobo calculations avoid floating point rounding errors', () => {
-    // ₦13,333.33 -> 1,333,333 kobo * 2 / 100 = 26,666.66 -> Math.round -> 26,667 kobo
-    const subtotalKobo = 1333333;
-    const taxKobo = Math.round((subtotalKobo * 2) / 100);
-    assert.strictEqual(taxKobo, 26667);
-    assert.strictEqual(subtotalKobo + taxKobo, 1360000);
+  test('Stage 3 Pricing: Integer kobo multiplication equals unitPriceKobo * quantity', () => {
+    const unitKobo = 1333333;
+    const totalKobo = unitKobo * 3;
+    assert.strictEqual(totalKobo, 3999999);
   });
 
   // 2. Integration Tests with Live Server
@@ -282,11 +269,11 @@ async function runStage3Tests() {
     });
     assert.strictEqual(res.status, 200);
     const data = await res.json();
-    // Milo is a 14.5 kg dog -> Medium -> Full Groom is ₦27,000 subtotal, ₦540 tax, ₦27,540 total
+    // Milo is a 14.5 kg dog -> Medium -> Full Groom is ₦27,000 total (no tax)
     assert.strictEqual(data.review.pricing.subtotalKobo, 2700000);
-    assert.strictEqual(data.review.pricing.taxKobo, 54000);
-    assert.strictEqual(data.review.pricing.totalKobo, 2754000);
-    assert.strictEqual(data.review.pricing.formattedTotal, '₦27,540');
+    assert.strictEqual(data.review.pricing.totalKobo, 2700000);
+    assert.strictEqual(data.review.pricing.formattedTotal, '₦27,000');
+    assert.strictEqual(data.review.pricing.taxKobo, undefined);
   });
 
   // 4. Policy Information Verification
@@ -335,8 +322,7 @@ async function runStage3Tests() {
     assert.strictEqual(data.review.schedule.totalDays, 3);
     assert.strictEqual(data.review.schedule.operatingHours, '8:00 AM – 8:00 PM');
     assert.strictEqual(data.review.pricing.subtotalKobo, 3600000);
-    assert.strictEqual(data.review.pricing.taxKobo, 72000);
-    assert.strictEqual(data.review.pricing.totalKobo, 3672000);
+    assert.strictEqual(data.review.pricing.totalKobo, 3600000);
   });
 
   await testAsync('Policy: Boarding reschedule policy is at least 2 days and includes 8 PM – 8 AM stay window', async () => {
@@ -360,8 +346,7 @@ async function runStage3Tests() {
     assert.strictEqual(data.review.schedule.stayWindow, '8:00 PM – 8:00 AM');
     assert.ok(data.review.schedule.kennelRule.includes('check-out day does not use a kennel space'));
     assert.strictEqual(data.review.pricing.subtotalKobo, 17500000);
-    assert.strictEqual(data.review.pricing.taxKobo, 350000);
-    assert.strictEqual(data.review.pricing.totalKobo, 17850000);
+    assert.strictEqual(data.review.pricing.totalKobo, 17500000);
   });
 
   // 5. Scope Boundary Verification: Ensure review does NOT create booking or hold capacity

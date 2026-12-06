@@ -1,0 +1,495 @@
+'use client';
+
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+
+const AUTH_STORAGE_KEY = 'goodpets_customer_session';
+
+export interface DashboardCustomerHeader {
+  id: string;
+  customerId: string | null;
+  name: string | null;
+  email: string;
+}
+
+interface FutureNavItem {
+  label: string;
+  phaseHint: string;
+}
+
+const PLANNED_SECTIONS: FutureNavItem[] = [
+  { label: 'My Profile', phaseHint: 'Coming soon' },
+  { label: 'My Pets', phaseHint: 'Coming soon' },
+  { label: 'My Bookings', phaseHint: 'Coming soon' },
+  { label: 'Support', phaseHint: 'Coming soon' },
+  { label: 'Account & Security', phaseHint: 'Coming soon' },
+];
+
+/**
+ * Customer-only restriction screen rendered on /dashboard when signed in as FRONT_DESK or MANAGER.
+ * Prevents redirect loops and offers working navigation home or explicit sign-out.
+ */
+export function StaffRestrictionView({ role }: { role: string }) {
+  const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    setSignOutError(null);
+    try {
+      const res = await fetch('/api/auth/signout', { method: 'POST' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setSignOutError(
+          data?.error ||
+            'Could not confirm sign-out with the server. Your session may still be active; please try again.'
+        );
+        return;
+      }
+      if (typeof window !== 'undefined') {
+        sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      }
+      router.push('/auth?mode=login&returnUrl=%2Fdashboard');
+      router.refresh();
+    } catch {
+      setSignOutError(
+        'Could not confirm sign-out with the server due to a network error. Please try again.'
+      );
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-background text-on-background flex flex-col font-sans overflow-x-hidden">
+      <header className="bg-surface/95 backdrop-blur-md">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+          <Link href="/" className="flex items-center p-1 rounded-xl" aria-label="Good Pets Home">
+            <Image
+              src="/images/logo.svg"
+              alt="Good Pets"
+              width={150}
+              height={35}
+              priority
+              className="h-9 w-auto object-contain"
+            />
+          </Link>
+          <Link
+            href="/"
+            className="type-label-large text-on-surface-variant hover:text-primary transition-colors"
+          >
+            Back to Website
+          </Link>
+        </div>
+      </header>
+
+      <main className="flex-1 flex items-center justify-center px-4 py-12">
+        <div className="max-w-lg w-full bg-surface rounded-3xl border border-outline-variant p-8 shadow-soft space-y-5 text-center">
+          <div className="w-12 h-12 rounded-2xl bg-error-container text-on-error-container flex items-center justify-center mx-auto font-bold text-lg">
+            403
+          </div>
+          <div className="space-y-2">
+            <h1 className="type-headline-medium font-bold text-on-surface">
+              Customer Account Required
+            </h1>
+            <p className="type-body-medium text-on-surface-variant leading-relaxed">
+              The customer dashboard is restricted to pet owner accounts (<span className="font-semibold">CUSTOMER</span>). Your current session has role <span className="font-semibold text-on-surface">{role}</span>, so customer dashboard data is not accessible here.
+            </p>
+          </div>
+
+          {signOutError && (
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-error-container/30 border border-error text-xs text-error font-semibold"
+            >
+              {signOutError}
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            <Link
+              href="/"
+              className="w-full sm:w-auto type-label-large px-6 py-3 rounded-full bg-primary text-on-primary hover:brightness-105 transition-all text-center"
+            >
+              Return to Home
+            </Link>
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={() => void handleSignOut()}
+              className="w-full sm:w-auto type-label-large px-6 py-3 rounded-full border border-outline text-on-surface hover:border-primary hover:text-primary transition-colors disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+            >
+              {signingOut ? 'Signing out...' : 'Sign Out'}
+            </button>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export default function DashboardShell({
+  customer,
+  children,
+}: {
+  customer: DashboardCustomerHeader;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const checkingSessionRef = useRef(false);
+
+  const isOverviewActive = pathname === '/dashboard';
+
+  // Keep local session mirror aligned for existing UI flows without trusting it as auth
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        sessionStorage.setItem(
+          AUTH_STORAGE_KEY,
+          JSON.stringify({
+            id: customer.id,
+            customerId: customer.customerId,
+            name: customer.name || customer.email.split('@')[0],
+            email: customer.email,
+            role: 'CUSTOMER',
+          })
+        );
+      } catch {
+        // Ignore storage errors in restricted browser contexts
+      }
+    }
+  }, [customer.id, customer.customerId, customer.name, customer.email]);
+
+  // Cross-tab session check via /api/dashboard/overview when window regains focus or becomes visible
+  const syncDashboardSession = useCallback(async () => {
+    if (checkingSessionRef.current) return;
+    checkingSessionRef.current = true;
+    try {
+      const res = await fetch('/api/dashboard/overview', { cache: 'no-store' });
+      if (res.status === 401) {
+        if (typeof window !== 'undefined') {
+          sessionStorage.removeItem(AUTH_STORAGE_KEY);
+        }
+        router.replace('/auth?mode=login&returnUrl=%2Fdashboard');
+        return;
+      }
+      if (res.status === 403) {
+        router.refresh();
+        return;
+      }
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        const latestUserId = data?.overview?.profile?.id;
+        if (latestUserId && latestUserId !== customer.id) {
+          setSessionNotice('Active account updated. Refreshing your dashboard overview.');
+          router.refresh();
+        }
+      }
+    } catch {
+      // Transient offline state does not falsely log out user
+    } finally {
+      checkingSessionRef.current = false;
+    }
+  }, [customer.id, router]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'hidden') return;
+      void syncDashboardSession();
+    };
+
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    window.addEventListener('pageshow', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    return () => {
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      window.removeEventListener('pageshow', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, [syncDashboardSession]);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    setSignOutError(null);
+    try {
+      const res = await fetch('/api/auth/signout', { method: 'POST' });
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok || !data?.success) {
+        setSignOutError(
+          data?.error ||
+            'Could not confirm sign-out with the server. Your session is still active; please try again.'
+        );
+        return;
+      }
+
+      if (typeof window !== 'undefined') {
+        sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      }
+
+      router.push('/auth?mode=login');
+      router.refresh();
+    } catch {
+      setSignOutError(
+        'Could not confirm sign-out with the server due to a network error. Your session may still be active; please try again.'
+      );
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-background text-on-background flex flex-col font-sans overflow-x-hidden selection:bg-primary-container selection:text-on-primary-container">
+      {/* Header */}
+      <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-md transition-colors">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between gap-3 h-20">
+            <div className="flex items-center gap-3 min-w-0">
+              <Link
+                href="/"
+                className="flex items-center shrink-0 p-1 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                aria-label="Good Pets Home"
+              >
+                <Image
+                  src="/images/logo.svg"
+                  alt="Good Pets"
+                  width={150}
+                  height={35}
+                  priority
+                  className="h-8 sm:h-9 w-auto object-contain"
+                />
+              </Link>
+              {customer.customerId && (
+                <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-full bg-surface-container text-xs font-mono font-bold text-on-surface-variant shrink-0">
+                  ID #{customer.customerId}
+                </span>
+              )}
+            </div>
+
+            {/* Desktop Header Actions */}
+            <div className="hidden md:flex items-center gap-3 shrink-0">
+              <Link
+                href="/"
+                className="type-label-large text-on-surface-variant hover:text-primary px-3 py-2 rounded-full transition-colors"
+              >
+                Back to Website
+              </Link>
+              <Link
+                href="/book"
+                className="type-label-large inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-5 py-2.5 rounded-full shadow-soft hover:shadow-medium transition-all"
+              >
+                <span>Book a Service</span>
+              </Link>
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={() => void handleSignOut()}
+                className="type-label-large px-4 py-2.5 rounded-full border border-outline-variant text-on-surface hover:border-primary hover:text-primary transition-colors disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+              >
+                {signingOut ? 'Signing out...' : 'Sign Out'}
+              </button>
+            </div>
+
+            {/* Mobile Controls */}
+            <div className="flex md:hidden items-center gap-2 shrink-0">
+              <Link
+                href="/book"
+                className="type-label-medium inline-flex items-center justify-center bg-primary text-on-primary px-3.5 py-2 rounded-full shadow-soft"
+              >
+                Book
+              </Link>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                aria-label="Toggle dashboard navigation"
+                aria-expanded={mobileMenuOpen}
+                className="p-2.5 rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+              >
+                {mobileMenuOpen ? (
+                  <svg className="w-6 h-6 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                ) : (
+                  <svg className="w-6 h-6 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                  </svg>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Mobile Drawer */}
+        {mobileMenuOpen && (
+          <div className="md:hidden bg-surface px-4 pt-3 pb-6 space-y-4 shadow-medium">
+            <div className="flex items-center justify-between px-3 py-2 rounded-2xl bg-surface-container-low">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-on-surface truncate">
+                  {customer.name || 'Customer'}
+                </div>
+                <div className="text-[11px] text-on-surface-variant truncate">{customer.email}</div>
+              </div>
+              {customer.customerId && (
+                <span className="px-2.5 py-1 rounded-full bg-surface text-[11px] font-mono font-bold text-on-surface shrink-0 ml-2">
+                  #{customer.customerId}
+                </span>
+              )}
+            </div>
+
+            <nav className="flex flex-col space-y-1.5" aria-label="Mobile Dashboard Navigation">
+              <Link
+                href="/dashboard"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold transition-colors ${
+                  isOverviewActive
+                    ? 'bg-primary-container text-on-primary-container'
+                    : 'text-on-surface hover:bg-surface-container'
+                }`}
+              >
+                <span>Overview</span>
+                {!isOverviewActive && <span className="text-xs">← Back to Overview</span>}
+              </Link>
+
+              {PLANNED_SECTIONS.map((item) => (
+                <span
+                  key={item.label}
+                  aria-disabled="true"
+                  className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm text-on-surface-variant/60 bg-surface-container-lowest cursor-not-allowed select-none"
+                >
+                  <span>{item.label}</span>
+                  <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant">
+                    {item.phaseHint}
+                  </span>
+                </span>
+              ))}
+            </nav>
+
+            <div className="pt-2 flex flex-col gap-2.5">
+              <Link
+                href="/book"
+                onClick={() => setMobileMenuOpen(false)}
+                className="type-label-large w-full text-center py-3 bg-primary text-on-primary rounded-full shadow-soft"
+              >
+                Book a Service
+              </Link>
+              <Link
+                href="/"
+                onClick={() => setMobileMenuOpen(false)}
+                className="type-label-large w-full text-center py-3 text-on-surface border border-outline-variant rounded-full hover:bg-surface-container-low"
+              >
+                Back to Website
+              </Link>
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={() => void handleSignOut()}
+                className="type-label-large w-full text-center py-3 text-error border border-error/40 rounded-full hover:bg-error-container/20 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+              >
+                {signingOut ? 'Signing out...' : 'Sign Out'}
+              </button>
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* Main Content Grid */}
+      <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+        {signOutError && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="mb-6 p-4 rounded-2xl bg-error-container/25 border border-error text-xs text-error flex items-center justify-between gap-4"
+          >
+            <span className="font-semibold">{signOutError}</span>
+            <button
+              type="button"
+              onClick={() => setSignOutError(null)}
+              className="font-bold underline shrink-0 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {sessionNotice && (
+          <div
+            role="status"
+            className="mb-6 p-4 rounded-2xl bg-primary-container/40 border border-primary/30 text-xs text-on-surface font-medium"
+          >
+            {sessionNotice}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8 items-start">
+          {/* Desktop Sidebar */}
+          <aside className="hidden md:block md:col-span-4 lg:col-span-3 sticky top-24">
+            <div className="bg-surface rounded-3xl border border-outline-variant p-4 shadow-soft space-y-4">
+              <div className="px-3 py-2 space-y-0.5">
+                <div className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+                  Customer Portal
+                </div>
+                <div className="text-sm font-bold text-on-surface truncate">
+                  {customer.name || 'Customer'}
+                </div>
+                {customer.customerId && (
+                  <div className="text-xs font-mono text-on-surface-variant">
+                    Customer ID #{customer.customerId}
+                  </div>
+                )}
+              </div>
+
+              <nav className="flex flex-col space-y-1.5" aria-label="Dashboard Navigation">
+                <Link
+                  href="/dashboard"
+                  aria-current={isOverviewActive ? 'page' : undefined}
+                  className={`flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-sm font-bold transition-colors ${
+                    isOverviewActive
+                      ? 'bg-primary-container text-on-primary-container shadow-soft'
+                      : 'text-on-surface hover:bg-surface-container'
+                  }`}
+                >
+                  <span>Overview</span>
+                </Link>
+
+                {PLANNED_SECTIONS.map((item) => (
+                  <span
+                    key={item.label}
+                    aria-disabled="true"
+                    className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl text-sm text-on-surface-variant/65 bg-surface-container-lowest cursor-not-allowed select-none"
+                  >
+                    <span className="truncate">{item.label}</span>
+                    <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant shrink-0">
+                      {item.phaseHint}
+                    </span>
+                  </span>
+                ))}
+              </nav>
+            </div>
+          </aside>
+
+          {/* Primary Content Column */}
+          <main className="md:col-span-8 lg:col-span-9 min-w-0 space-y-6">
+            {children}
+          </main>
+        </div>
+      </div>
+
+      <footer className="py-6 bg-surface-container-lowest mt-auto text-center text-xs text-on-surface-variant">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <p>© {new Date().getFullYear()} Good Pets Ltd. Victoria Island, Lagos.</p>
+        </div>
+      </footer>
+    </div>
+  );
+}

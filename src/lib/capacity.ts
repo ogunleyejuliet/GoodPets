@@ -314,11 +314,10 @@ export async function createBookingWithCapacityHold(
     weightKg: petWeight,
     groomingPackage,
     quantity,
-    includeTax: false, // In database, totalKobo = unitPriceKobo * quantity per booking_total_matches check constraint
   });
 
   const unitPriceKobo = priceResult.unitPriceKobo;
-  const totalKobo = priceResult.unitPriceKobo * quantity; // strictly satisfies booking_total_matches constraint
+  const totalKobo = priceResult.totalKobo; // equals unitPriceKobo * quantity; satisfies booking_total_matches constraint
 
   // 7. Atomic Database Transaction: Capacity Reservation & Booking Creation
   const holdExpiresAt = new Date(Date.now() + HOLD_DURATION_MINUTES * 60 * 1000);

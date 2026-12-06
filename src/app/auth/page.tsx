@@ -89,7 +89,7 @@ function AuthContent() {
     modeParam === 'signup' || modeParam === 'reset' ? modeParam : 'login';
 
   const rawReturnUrl = searchParams.get('returnUrl');
-  const returnUrl = getSafeReturnUrl(rawReturnUrl);
+  const returnUrl = getSafeReturnUrl(rawReturnUrl, '/dashboard');
 
   // Helper to switch mode query parameter without full-page reload
   const navigateToMode = (newMode: AuthMode) => {
