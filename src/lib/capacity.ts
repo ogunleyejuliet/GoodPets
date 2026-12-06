@@ -3,7 +3,8 @@
 
 import crypto from 'node:crypto';
 import prisma from '@/lib/prisma';
-import { calculatePrice, calculateDogSizeTier } from '@/lib/pricing';
+import { calculateDogSizeTier } from '@/lib/pricing';
+import { calculateBookingPriceFromDb } from '@/lib/pricing-server';
 import {
   GROOMING_SLOTS,
   getEarliestServiceDateLagos,
@@ -307,7 +308,7 @@ export async function createBookingWithCapacityHold(
   const petWeight = pet.weightKg !== null ? Number(pet.weightKg) : null;
   const dogSizeTier = pet.species === 'DOG' ? calculateDogSizeTier(petWeight) : null;
 
-  const priceResult = calculatePrice({
+  const priceResult = await calculateBookingPriceFromDb({
     serviceType,
     species: pet.species,
     weightKg: petWeight,

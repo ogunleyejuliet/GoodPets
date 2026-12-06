@@ -679,3 +679,186 @@ export async function sendWelcomeEmailFromPayload(params: {
     transporter: params.transporter,
   });
 }
+
+export interface PasswordResetEmailContent {
+  subject: string;
+  html: string;
+  text: string;
+  code: string;
+}
+
+/**
+ * Builds the branded password reset email containing the single-use 6-digit reset code
+ * and 10-minute expiry notice.
+ */
+export function buildPasswordResetEmailContent(params: {
+  code: string;
+  recipientEmail: string;
+  name?: string;
+}): PasswordResetEmailContent {
+  const rawCode = params.code.trim();
+  const safeName = (params.name ? params.name.trim() : 'Pet Parent')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  const subject = `Your Good Pets Password Reset Code: ${rawCode}`;
+  const theme = resolveEmailThemeTokens();
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reset your password — Good Pets</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: ${theme.background}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: ${theme.onSurface}; -webkit-font-smoothing: antialiased;">
+  <div style="width: 100%; background-color: ${theme.background}; padding: 32px 16px;">
+    <div style="max-width: 580px; margin: 0 auto; background-color: ${theme.surface}; border-radius: 12px; border: 1px solid ${theme.outlineVariant}; overflow: hidden;">
+      <div style="background-color: ${theme.primary}; padding: 28px 32px; text-align: center;">
+        <h1 style="color: ${theme.onPrimary}; font-size: 24px; font-weight: 700; margin: 0;">Good Pets</h1>
+        <div style="color: ${theme.primaryContainer}; font-size: 13px; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.05em;">Victoria Island &bull; Lagos</div>
+      </div>
+      <div style="padding: 32px;">
+        <h2 style="font-size: 20px; font-weight: 700; color: ${theme.onSurface}; margin-top: 0; margin-bottom: 16px;">Reset Your Password</h2>
+        <p style="font-size: 15px; line-height: 1.6; color: ${theme.onSurface}; margin-bottom: 20px;">
+          Hello ${safeName},
+        </p>
+        <p style="font-size: 15px; line-height: 1.6; color: ${theme.onSurface}; margin-bottom: 24px;">
+          We received a request to reset the password for your Good Pets account. Enter this six-digit reset code on the password reset screen to choose a new password:
+        </p>
+
+        <div style="text-align: center; margin: 28px 0;">
+          <div style="display: inline-block; font-size: 34px; font-weight: 700; letter-spacing: 8px; color: ${theme.primary}; background-color: ${theme.background}; border: 2px dashed ${theme.primary}; border-radius: 12px; padding: 16px 28px; font-family: monospace;">
+            ${rawCode}
+          </div>
+        </div>
+
+        <div style="background-color: ${theme.successContainer}; border-left: 4px solid ${theme.primary}; padding: 16px; border-radius: 0 8px 8px 0; margin: 24px 0;">
+          <strong style="color: ${theme.onSuccessContainer}; font-size: 14px; display: block; margin-bottom: 6px;">Important Security Details:</strong>
+          <ul style="margin: 0; padding-left: 20px; font-size: 13px; color: ${theme.onSuccessContainer}; line-height: 1.6;">
+            <li><strong>Single-use code:</strong> This reset code can only be used once.</li>
+            <li><strong>10-minute expiry:</strong> This code expires in 10 minutes.</li>
+            <li><strong>Sessions revoked on reset:</strong> Completing a reset signs out all active sessions across your devices.</li>
+          </ul>
+        </div>
+
+        <p style="font-size: 13px; line-height: 1.5; color: ${theme.onSurfaceVariant}; margin-top: 24px;">
+          If you did not request a password reset, you can safely ignore this email. Your password and existing sessions will remain unchanged.
+        </p>
+      </div>
+      <div style="background-color: ${theme.surface}; border-top: 1px solid ${theme.outlineVariant}; padding: 24px 32px; text-align: center; font-size: 12px; color: ${theme.onSurfaceVariant}; line-height: 1.5;">
+        Good Pets Pet Care &bull; Victoria Island, Lagos, Nigeria<br>
+        Automated security notification. Please do not reply directly to this email.
+      </div>
+    </div>
+  </div>
+</body>
+</html>`.trim();
+
+  const text = `Good Pets — Victoria Island, Lagos
+========================================
+
+Hello ${params.name ? params.name.trim() : 'Pet Parent'},
+
+We received a request to reset the password for your Good Pets account. Enter this six-digit reset code on the password reset screen to choose a new password:
+
+PASSWORD RESET CODE: ${rawCode}
+
+IMPORTANT SECURITY DETAILS:
+- Single-use code: This reset code can only be used once.
+- 10-minute expiry: This code expires in 10 minutes.
+- Sessions revoked on reset: Completing a reset signs out all active sessions across your devices.
+
+If you did not request a password reset, you can safely ignore this message.
+
+--
+Good Pets Pet Care
+Victoria Island, Lagos, Nigeria
+Automated security notification. Please do not reply directly to this email.
+`.trim();
+
+  return { subject, html, text, code: rawCode };
+}
+
+/**
+ * Sends a password reset code email directly via SMTP.
+ * Enforces EMAIL_ALLOWLIST outside production. Never logs reset codes.
+ */
+export async function sendPasswordResetEmailDirect(params: {
+  toEmail: string;
+  code: string;
+  name?: string;
+  transporter?: Transporter;
+}): Promise<SendEmailResult> {
+  if (!params.code) {
+    return {
+      success: false,
+      error: 'No password reset code provided.',
+      retryable: false,
+      permanent: true,
+    };
+  }
+
+  if (!isEmailAllowlisted(params.toEmail)) {
+    return {
+      success: false,
+      allowlistBlocked: true,
+      error: 'Recipient address is not on EMAIL_ALLOWLIST in non-production mode.',
+      retryable: false,
+      permanent: true,
+    };
+  }
+
+  const content = buildPasswordResetEmailContent({
+    code: params.code,
+    recipientEmail: params.toEmail,
+    name: params.name,
+  });
+
+  return sendEmail({
+    to: params.toEmail,
+    subject: content.subject,
+    html: content.html,
+    text: content.text,
+    transporter: params.transporter,
+  });
+}
+
+/**
+ * Decrypts password reset payload from EmailOutbox and delivers via SMTP.
+ */
+export async function sendPasswordResetEmailFromPayload(params: {
+  toEmail: string;
+  encryptedPayload: string;
+  name?: string;
+  transporter?: Transporter;
+  keyBuffer?: Buffer;
+}): Promise<SendEmailResult> {
+  let code = '';
+  let resolvedName = params.name;
+
+  try {
+    const decrypted = decryptTokenPayload(params.encryptedPayload, params.keyBuffer);
+    if (decrypted.startsWith('{')) {
+      const parsed = JSON.parse(decrypted);
+      code = typeof parsed.code === 'string' ? parsed.code : '';
+      if (parsed.name && !resolvedName) resolvedName = parsed.name;
+    } else {
+      code = decrypted;
+    }
+  } catch (err: any) {
+    return {
+      success: false,
+      error: `Failed to decrypt outbox payload: ${err?.message || 'Decryption error'}`,
+      retryable: false,
+      permanent: true,
+    };
+  }
+
+  return sendPasswordResetEmailDirect({
+    toEmail: params.toEmail,
+    code,
+    name: resolvedName,
+    transporter: params.transporter,
+  });
+}

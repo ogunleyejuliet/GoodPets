@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import prisma from '@/lib/prisma';
 import type { Prisma, AuthToken } from '@prisma/client';
 import { createWelcomeEmailOutboxRecord } from '@/lib/outbox';
+import { revokeAllUserSessions } from '@/lib/auth';
 
 export class TokenNotFoundError extends Error {
   constructor(message: string = 'Verification code or account not found.') {
@@ -42,6 +43,7 @@ export class VerificationSecretError extends Error {
  * 10-minute code expiry required by Task 4 assessment.
  */
 export const VERIFICATION_CODE_EXPIRY_MINUTES = 10;
+export const PASSWORD_RESET_CODE_EXPIRY_MINUTES = 10;
 export const VERIFICATION_TOKEN_EXPIRY_HOURS = 24; // Legacy fallback
 
 /**
@@ -417,6 +419,207 @@ export async function consumeVerificationToken(
       customerId: token.user.customerId,
       name: token.user.name,
       welcomeOutboxId,
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------------
+// Password Reset Code Generation, Storage, and Atomic Single-Use Consumption
+// ---------------------------------------------------------------------------------
+
+/**
+ * Computes an HMAC-SHA256 hex digest of a 6-digit password-reset code, domain-separated
+ * from EMAIL_VERIFICATION tokens and bound to userId.
+ */
+export function hashPasswordResetCode(
+  userId: string,
+  rawCode: string,
+  secret?: string
+): string {
+  const secretKey = getVerificationCodeSecret(secret);
+  const normalized = rawCode.trim();
+  return crypto
+    .createHmac('sha256', secretKey)
+    .update(`PASSWORD_RESET:${userId}:${normalized}`)
+    .digest('hex');
+}
+
+/**
+ * Invalidates any existing unconsumed PASSWORD_RESET tokens for a user.
+ */
+export async function invalidatePriorPasswordResetTokens(
+  userId: string,
+  tx: Prisma.TransactionClient = prisma
+): Promise<number> {
+  const result = await tx.authToken.updateMany({
+    where: {
+      userId,
+      purpose: 'PASSWORD_RESET',
+      usedAt: null,
+      expiresAt: { gt: new Date() },
+    },
+    data: {
+      expiresAt: new Date(Date.now() - 1000),
+    },
+  });
+  return result.count;
+}
+
+/**
+ * Persists an AuthToken record storing the HMAC-SHA256 hash of the password-reset code.
+ * Raw reset codes are never persisted in plaintext.
+ */
+export async function createPasswordResetCodeRecord(
+  userId: string,
+  rawCode: string,
+  tx: Prisma.TransactionClient = prisma,
+  secret?: string
+): Promise<AuthToken> {
+  await invalidatePriorPasswordResetTokens(userId, tx);
+
+  const tokenHash = hashPasswordResetCode(userId, rawCode, secret);
+  const expiresAt = calculateCodeExpiry(PASSWORD_RESET_CODE_EXPIRY_MINUTES);
+
+  if (typeof (tx.authToken as any).upsert === 'function') {
+    return await tx.authToken.upsert({
+      where: { tokenHash },
+      create: {
+        userId,
+        purpose: 'PASSWORD_RESET',
+        tokenHash,
+        expiresAt,
+        usedAt: null,
+      },
+      update: {
+        purpose: 'PASSWORD_RESET',
+        expiresAt,
+        usedAt: null,
+        createdAt: new Date(),
+      },
+    });
+  }
+
+  await tx.authToken.deleteMany({
+    where: {
+      userId,
+      tokenHash,
+    },
+  });
+
+  return await tx.authToken.create({
+    data: {
+      userId,
+      purpose: 'PASSWORD_RESET',
+      tokenHash,
+      expiresAt,
+      usedAt: null,
+    },
+  });
+}
+
+/**
+ * Atomically consumes a single-use PASSWORD_RESET code, updates User.passwordHash,
+ * and globally revokes every active Session for that user (incrementing sessionVersion
+ * and deleting all Session rows) within one database transaction.
+ */
+export async function consumePasswordResetCodeAndResetPassword(
+  params: {
+    email: string;
+    rawCode: string;
+    newPasswordHash: string;
+  },
+  db: typeof prisma = prisma,
+  secret?: string
+): Promise<{ userId: string; email: string; name: string | null }> {
+  const normalizedEmail = params.email?.trim().toLowerCase();
+  const trimmedCode = params.rawCode?.trim();
+
+  if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw new TokenInvalidError('Please provide a valid email address.');
+  }
+
+  if (!trimmedCode || !/^\d{6}$/.test(trimmedCode)) {
+    throw new TokenInvalidError('Reset code must be exactly 6 numeric digits.');
+  }
+
+  const user = await db.user.findUnique({
+    where: { email: normalizedEmail },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      isActive: true,
+      emailVerified: true,
+      deletionRequestedAt: true,
+      anonymizedAt: true,
+    },
+  });
+
+  // Anti-enumeration: run dummy HMAC and return generic invalid error if missing/ineligible
+  if (
+    !user ||
+    !user.isActive ||
+    user.deletionRequestedAt ||
+    user.anonymizedAt ||
+    (user.role === 'CUSTOMER' && !user.emailVerified)
+  ) {
+    hashPasswordResetCode('dummy-user-id', trimmedCode, secret);
+    throw new TokenInvalidError('Invalid or expired reset code. Please check your details and try again.');
+  }
+
+  const tokenHash = hashPasswordResetCode(user.id, trimmedCode, secret);
+
+  return await db.$transaction(async (tx) => {
+    const now = new Date();
+
+    const updateResult = await tx.authToken.updateMany({
+      where: {
+        userId: user.id,
+        tokenHash,
+        purpose: 'PASSWORD_RESET',
+        usedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: {
+        usedAt: now,
+      },
+    });
+
+    if (updateResult.count === 0) {
+      const existing = await tx.authToken.findFirst({
+        where: {
+          userId: user.id,
+          tokenHash,
+          purpose: 'PASSWORD_RESET',
+        },
+      });
+
+      if (existing?.usedAt !== null && existing?.usedAt !== undefined) {
+        throw new TokenReusedError('This password reset code has already been used. Please request a new code.');
+      }
+      if (existing && existing.expiresAt <= now) {
+        throw new TokenExpiredError('This password reset code has expired. Codes are valid for 10 minutes. Please request a new code.');
+      }
+      throw new TokenInvalidError('Invalid or expired reset code. Please check your details and try again.');
+    }
+
+    // Update User passwordHash in the same transaction
+    await tx.user.update({
+      where: { id: user.id },
+      data: { passwordHash: params.newPasswordHash },
+    });
+
+    // Increment sessionVersion and delete all Session rows for this user in the same transaction
+    await revokeAllUserSessions(user.id, tx);
+
+    // Ensure no other active reset tokens remain valid for this user
+    await invalidatePriorPasswordResetTokens(user.id, tx);
+
+    return {
+      userId: user.id,
+      email: user.email,
+      name: user.name,
     };
   });
 }

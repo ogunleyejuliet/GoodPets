@@ -1,5 +1,9 @@
 import type { Metadata } from 'next';
 import LandingContent from './LandingContent';
+import { getDatabasePricingCatalog } from '@/lib/pricing-server';
+import type { PublicPricingCatalog } from '@/lib/pricing';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Good Pets | Premium Pet Care in Lagos',
@@ -41,6 +45,18 @@ export const metadata: Metadata = {
   },
 };
 
-export default function HomePage() {
-  return <LandingContent />;
+export default async function HomePage() {
+  let initialPricingCatalog: PublicPricingCatalog = {
+    available: false,
+    items: {},
+    serviceConfigs: {},
+  };
+
+  try {
+    initialPricingCatalog = await getDatabasePricingCatalog();
+  } catch (error) {
+    console.error('Failed to load initial pricing catalog for home page:', error);
+  }
+
+  return <LandingContent initialPricingCatalog={initialPricingCatalog} />;
 }

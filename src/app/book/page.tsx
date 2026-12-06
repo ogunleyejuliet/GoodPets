@@ -18,9 +18,16 @@ import {
   EMAIL_REGEX,
 } from '@/lib/auth-validation';
 import {
-  calculatePrice,
+  calculatePriceFromItems,
   formatNaira,
   calculateDogSizeTier,
+  getCatalogPriceAmountKobo,
+  getLowestGroomingPriceKobo,
+  PriceItemRecord,
+  PricingError,
+  ServiceConfigRecord,
+  ServiceType as ApiServiceType,
+  GroomingPackage as ApiGroomingPackage,
 } from '@/lib/pricing';
 import {
   GROOMING_SLOTS,
@@ -194,6 +201,13 @@ export default function BookingPage() {
   const [newPetBreed, setNewPetBreed] = useState('');
   const [newPetWeight, setNewPetWeight] = useState('');
   const [newPetCareNotes, setNewPetCareNotes] = useState('');
+
+  // Database-backed pricing catalog & service configs
+  const [pricingItems, setPricingItems] = useState<Record<string, PriceItemRecord>>({});
+  const [serviceConfigs, setServiceConfigs] = useState<Partial<Record<ApiServiceType, ServiceConfigRecord>>>({});
+  const [loadingPricing, setLoadingPricing] = useState<boolean>(true);
+  const [pricingLoadError, setPricingLoadError] = useState<string | null>(null);
+  const [packageSyncNotice, setPackageSyncNotice] = useState<string | null>(null);
 
   // Step 5: Date Selection & Availability state
   const earliestDate = getEarliestServiceDateLagos();
@@ -379,10 +393,16 @@ export default function BookingPage() {
       return;
     }
 
+    const activePet = pets.find((p) => p.id === selectedPet);
+    const effectivePackage =
+      service === 'grooming' && activePet?.species === 'CAT' && groomingPackage === 'premium'
+        ? 'full'
+        : groomingPackage;
+
     const payload = {
       petId: selectedPet,
       serviceType: service.toUpperCase(),
-      groomingPackage: groomingPackage.toUpperCase(),
+      groomingPackage: effectivePackage.toUpperCase(),
       groomingDate,
       groomingSlot,
       daycareMode,
@@ -444,11 +464,17 @@ export default function BookingPage() {
       setBookingIdempotencyKey(key);
     }
 
+    const activePet = pets.find((p) => p.id === selectedPet);
+    const effectivePackage =
+      service === 'grooming' && activePet?.species === 'CAT' && groomingPackage === 'premium'
+        ? 'full'
+        : groomingPackage;
+
     const payload = {
       idempotencyKey: key,
       petId: selectedPet,
       serviceType: service.toUpperCase(),
-      groomingPackage: groomingPackage.toUpperCase(),
+      groomingPackage: effectivePackage.toUpperCase(),
       groomingDate,
       groomingSlot,
       daycareMode,
@@ -671,52 +697,133 @@ export default function BookingPage() {
     }
   }, [user, step]);
 
-  // Calculate pricing based on service rules
-  const getPrice = useCallback((): number => {
-    if (service === 'daycare') {
-      return 12000; // ₦12,000 per pet per calendar day
-    }
-    if (service === 'boarding') {
-      return 25000; // ₦25,000 per pet per night
-    }
-    if (service === 'grooming') {
-      if (species === 'cat') {
-        if (groomingPackage === 'basic') return 15000;
-        return 22000; // Full Cat Groom
+  // Load authoritative active PriceItem catalog from /api/pricing on mount
+  const fetchPricingCatalog = useCallback(async () => {
+    setLoadingPricing(true);
+    setPricingLoadError(null);
+    try {
+      const res = await fetch('/api/pricing', { cache: 'no-store' });
+      const data = await res.json();
+      if (res.ok && data?.success && data?.catalog) {
+        setPricingItems(data.catalog.items || {});
+        setServiceConfigs(data.catalog.serviceConfigs || {});
+      } else {
+        setPricingItems({});
+        setServiceConfigs({});
+        setPricingLoadError(data?.error || 'Service pricing could not be loaded from the database.');
       }
-      // Dog Grooming Matrix
-      if (groomingPackage === 'basic') {
-        if (dogSize === 'small') return 12000;
-        if (dogSize === 'medium') return 16000;
-        return 22000; // large
-      }
-      if (groomingPackage === 'full') {
-        if (dogSize === 'small') return 20000;
-        if (dogSize === 'medium') return 27000;
-        return 35000; // large
-      }
-      // Premium Groom
-      if (dogSize === 'small') return 25000;
-      if (dogSize === 'medium') return 33000;
-      return 42000; // large
+    } catch {
+      setPricingItems({});
+      setServiceConfigs({});
+      setPricingLoadError('Unable to reach the pricing service. Booking is temporarily disabled.');
+    } finally {
+      setLoadingPricing(false);
     }
-    return 0;
-  }, [service, species, dogSize, groomingPackage]);
+  }, []);
+
+  useEffect(() => {
+    void fetchPricingCatalog();
+  }, [fetchPricingCatalog]);
+
+  // Synchronize species, dog size tier, and cat grooming package whenever selected pet changes
+  const syncSelectionWithPet = useCallback(
+    (pet: SavedPet | undefined) => {
+      if (!pet) return;
+      if (pet.species === 'CAT') {
+        setSpecies('cat');
+        setGroomingPackage((prev) => {
+          if (service === 'grooming' && prev === 'premium') {
+            setPackageSyncNotice(
+              `Premium Groom is only available for dogs. Since ${pet.name} is a cat, your package was adjusted to Full Cat Groom.`
+            );
+            return 'full';
+          }
+          return prev;
+        });
+      } else {
+        setSpecies('dog');
+        setPackageSyncNotice(null);
+        const tier = calculateDogSizeTier(pet.weightKg);
+        if (tier) {
+          setDogSize(tier.toLowerCase() as DogSize);
+        }
+      }
+    },
+    [service]
+  );
+
+  useEffect(() => {
+    if (step >= 4 && selectedPet && pets.length > 0) {
+      const activePet = pets.find((p) => p.id === selectedPet);
+      syncSelectionWithPet(activePet);
+    }
+  }, [step, selectedPet, pets, syncSelectionWithPet]);
+
+  // Lookup canonical database price in integer kobo (returns null if unavailable or inactive)
+  const getOptionPriceKobo = useCallback(
+    (
+      targetService: ServiceType | null,
+      targetSpecies: Species,
+      targetDogSize: DogSize,
+      targetPackage: GroomingPackage
+    ): number | null => {
+      if (!targetService) return null;
+      if (targetService === 'daycare') {
+        return getCatalogPriceAmountKobo(pricingItems, { serviceType: 'DAYCARE' });
+      }
+      if (targetService === 'boarding') {
+        return getCatalogPriceAmountKobo(pricingItems, { serviceType: 'BOARDING' });
+      }
+      if (targetService === 'grooming') {
+        if (targetSpecies === 'cat') {
+          if (targetPackage === 'premium') return null;
+          return getCatalogPriceAmountKobo(pricingItems, {
+            serviceType: 'GROOMING',
+            species: 'CAT',
+            groomingPackage: targetPackage.toUpperCase() as ApiGroomingPackage,
+            sizeTier: null,
+          });
+        }
+        return getCatalogPriceAmountKobo(pricingItems, {
+          serviceType: 'GROOMING',
+          species: 'DOG',
+          sizeTier: targetDogSize.toUpperCase() as 'SMALL' | 'MEDIUM' | 'LARGE',
+          groomingPackage: targetPackage.toUpperCase() as ApiGroomingPackage,
+        });
+      }
+      return null;
+    },
+    [pricingItems]
+  );
+
+  const getPriceKobo = useCallback((): number | null => {
+    return getOptionPriceKobo(service, species, dogSize, groomingPackage);
+  }, [getOptionPriceKobo, service, species, dogSize, groomingPackage]);
+
+  const formatEstimateLabel = useCallback(
+    (amountKobo: number | null): string => {
+      if (loadingPricing) return 'Loading...';
+      if (amountKobo === null) return 'Unavailable';
+      return formatNaira(amountKobo);
+    },
+    [loadingPricing]
+  );
 
   // Save booking context whenever it updates
   useEffect(() => {
     if (typeof window !== 'undefined' && service) {
+      const priceKobo = getPriceKobo();
       const context: BookingContext = {
         service,
         species,
         dogSize,
         groomingPackage,
-        calculatedPrice: getPrice(),
+        calculatedPrice: priceKobo !== null ? Math.round(priceKobo / 100) : 0,
         step,
       };
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(context));
     }
-  }, [service, species, dogSize, groomingPackage, getPrice, step]);
+  }, [service, species, dogSize, groomingPackage, getPriceKobo, step]);
 
   // Handle service selection (Step 2 -> Step 3)
   const handleSelectService = (selected: ServiceType) => {
@@ -1561,80 +1668,160 @@ export default function BookingPage() {
               </p>
             </div>
 
+            {!loadingPricing && (pricingLoadError || Object.keys(pricingItems).length === 0) && (
+              <div className="p-4 rounded-xl border border-error bg-error-container/25 text-xs space-y-1.5">
+                <p className="font-bold text-error">Pricing Currently Unavailable</p>
+                <p className="text-on-surface-variant">
+                  {pricingLoadError || 'No active service prices are configured in the database right now. Bookings cannot proceed until pricing is configured.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void fetchPricingCatalog()}
+                  className="font-bold text-primary hover:underline"
+                >
+                  Retry loading prices
+                </button>
+              </div>
+            )}
+
             <div className="space-y-3">
               {/* Row 1: Grooming */}
-              <button
-                type="button"
-                onClick={() => handleSelectService('grooming')}
-                className="w-full group flex items-center justify-between gap-4 bg-surface border border-outline-variant hover:border-primary hover:shadow-soft active:scale-[0.99] rounded-2xl px-5 py-4 transition-all text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-4 min-w-0">
-                  <span className="text-2xl shrink-0" aria-hidden="true">✂️</span>
-                  <div className="min-w-0">
-                    <div className="type-title-medium font-bold text-on-surface leading-tight">Grooming</div>
-                    <div className="text-xs text-on-surface-variant mt-0.5">
-                      Dogs &amp; cats · 90-min session · packages from{' '}
-                      <span className="type-label-large font-bold text-on-surface">₦12,000</span>
+              {(() => {
+                const lowestGroomingKobo = getLowestGroomingPriceKobo(pricingItems);
+                const groomingDisabled = !loadingPricing && lowestGroomingKobo === null;
+                return (
+                  <button
+                    type="button"
+                    disabled={groomingDisabled}
+                    onClick={() => handleSelectService('grooming')}
+                    className={`w-full group flex items-center justify-between gap-4 bg-surface border rounded-2xl px-5 py-4 transition-all text-left ${
+                      groomingDisabled
+                        ? 'border-outline-variant/60 opacity-60 cursor-not-allowed'
+                        : 'border-outline-variant hover:border-primary hover:shadow-soft active:scale-[0.99] cursor-pointer'
+                    }`}
+                  >
+                    <div className="flex items-center gap-4 min-w-0">
+                      <span className="text-2xl shrink-0" aria-hidden="true">✂️</span>
+                      <div className="min-w-0">
+                        <div className="type-title-medium font-bold text-on-surface leading-tight">Grooming</div>
+                        <div className="text-xs text-on-surface-variant mt-0.5">
+                          Dogs &amp; cats · 90-min session ·{' '}
+                          {loadingPricing ? (
+                            <span className="type-label-large font-bold text-on-surface">Loading price...</span>
+                          ) : lowestGroomingKobo !== null ? (
+                            <>
+                              packages from{' '}
+                              <span className="type-label-large font-bold text-on-surface">
+                                {formatNaira(lowestGroomingKobo)}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="type-label-large font-bold text-error">Unavailable</span>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
-                <svg
-                  className="w-5 h-5 stroke-current stroke-2 fill-none text-primary shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
+                    <svg
+                      className="w-5 h-5 stroke-current stroke-2 fill-none text-primary shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                );
+              })()}
 
               {/* Row 2: Daycare */}
-              <button
-                type="button"
-                onClick={() => handleSelectService('daycare')}
-                className="w-full group flex items-center justify-between gap-4 bg-surface border border-outline-variant hover:border-primary hover:shadow-soft active:scale-[0.99] rounded-2xl px-5 py-4 transition-all text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-4 min-w-0">
-                  <span className="text-2xl shrink-0" aria-hidden="true">🐾</span>
-                  <div className="min-w-0">
-                    <div className="type-title-medium font-bold text-on-surface leading-tight">Daycare</div>
-                    <div className="text-xs text-on-surface-variant mt-0.5">
-                      8 AM – 8 PM ·{' '}
-                      <span className="type-label-large font-bold text-on-surface">₦12,000</span>
-                      {' '}per pet / calendar day
+              {(() => {
+                const daycareKobo = getCatalogPriceAmountKobo(pricingItems, { serviceType: 'DAYCARE' });
+                const daycareDisabled = !loadingPricing && daycareKobo === null;
+                return (
+                  <button
+                    type="button"
+                    disabled={daycareDisabled}
+                    onClick={() => handleSelectService('daycare')}
+                    className={`w-full group flex items-center justify-between gap-4 bg-surface border rounded-2xl px-5 py-4 transition-all text-left ${
+                      daycareDisabled
+                        ? 'border-outline-variant/60 opacity-60 cursor-not-allowed'
+                        : 'border-outline-variant hover:border-primary hover:shadow-soft active:scale-[0.99] cursor-pointer'
+                    }`}
+                  >
+                    <div className="flex items-center gap-4 min-w-0">
+                      <span className="text-2xl shrink-0" aria-hidden="true">🐾</span>
+                      <div className="min-w-0">
+                        <div className="type-title-medium font-bold text-on-surface leading-tight">Daycare</div>
+                        <div className="text-xs text-on-surface-variant mt-0.5">
+                          8 AM – 8 PM ·{' '}
+                          {loadingPricing ? (
+                            <span className="type-label-large font-bold text-on-surface">Loading price...</span>
+                          ) : daycareKobo !== null ? (
+                            <>
+                              <span className="type-label-large font-bold text-on-surface">
+                                {formatNaira(daycareKobo)}
+                              </span>{' '}
+                              per pet / calendar day
+                            </>
+                          ) : (
+                            <span className="type-label-large font-bold text-error">Unavailable</span>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
-                <svg
-                  className="w-5 h-5 stroke-current stroke-2 fill-none text-primary shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
+                    <svg
+                      className="w-5 h-5 stroke-current stroke-2 fill-none text-primary shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                );
+              })()}
 
               {/* Row 3: Boarding */}
-              <button
-                type="button"
-                onClick={() => handleSelectService('boarding')}
-                className="w-full group flex items-center justify-between gap-4 bg-surface border border-outline-variant hover:border-primary hover:shadow-soft active:scale-[0.99] rounded-2xl px-5 py-4 transition-all text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-4 min-w-0">
-                  <span className="text-2xl shrink-0" aria-hidden="true">🌙</span>
-                  <div className="min-w-0">
-                    <div className="type-title-medium font-bold text-on-surface leading-tight">Boarding</div>
-                    <div className="text-xs text-on-surface-variant mt-0.5">
-                      Overnight · 24/7 supervision ·{' '}
-                      <span className="type-label-large font-bold text-on-surface">₦25,000</span>
-                      {' '}per pet / night
+              {(() => {
+                const boardingKobo = getCatalogPriceAmountKobo(pricingItems, { serviceType: 'BOARDING' });
+                const boardingDisabled = !loadingPricing && boardingKobo === null;
+                return (
+                  <button
+                    type="button"
+                    disabled={boardingDisabled}
+                    onClick={() => handleSelectService('boarding')}
+                    className={`w-full group flex items-center justify-between gap-4 bg-surface border rounded-2xl px-5 py-4 transition-all text-left ${
+                      boardingDisabled
+                        ? 'border-outline-variant/60 opacity-60 cursor-not-allowed'
+                        : 'border-outline-variant hover:border-primary hover:shadow-soft active:scale-[0.99] cursor-pointer'
+                    }`}
+                  >
+                    <div className="flex items-center gap-4 min-w-0">
+                      <span className="text-2xl shrink-0" aria-hidden="true">🌙</span>
+                      <div className="min-w-0">
+                        <div className="type-title-medium font-bold text-on-surface leading-tight">Boarding</div>
+                        <div className="text-xs text-on-surface-variant mt-0.5">
+                          Overnight · 24/7 supervision ·{' '}
+                          {loadingPricing ? (
+                            <span className="type-label-large font-bold text-on-surface">Loading price...</span>
+                          ) : boardingKobo !== null ? (
+                            <>
+                              <span className="type-label-large font-bold text-on-surface">
+                                {formatNaira(boardingKobo)}
+                              </span>{' '}
+                              per pet / night
+                            </>
+                          ) : (
+                            <span className="type-label-large font-bold text-error">Unavailable</span>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
-                <svg
-                  className="w-5 h-5 stroke-current stroke-2 fill-none text-primary shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
+                    <svg
+                      className="w-5 h-5 stroke-current stroke-2 fill-none text-primary shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                );
+              })()}
             </div>
 
             <p className="text-xs text-on-surface-variant text-center">
@@ -1688,7 +1875,10 @@ export default function BookingPage() {
                   <div className="grid grid-cols-2 gap-4">
                     <button
                       type="button"
-                      onClick={() => setSpecies('dog')}
+                      onClick={() => {
+                        setSpecies('dog');
+                        setPackageSyncNotice(null);
+                      }}
                       className={`flex items-center justify-center gap-3 py-3.5 px-4 rounded-xl border text-sm font-bold transition-all ${
                         species === 'dog'
                           ? 'border-primary bg-primary-container text-on-primary-container shadow-soft'
@@ -1700,7 +1890,12 @@ export default function BookingPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSpecies('cat')}
+                      onClick={() => {
+                        setSpecies('cat');
+                        if (groomingPackage === 'premium') {
+                          setGroomingPackage('full');
+                        }
+                      }}
                       className={`flex items-center justify-center gap-3 py-3.5 px-4 rounded-xl border text-sm font-bold transition-all ${
                         species === 'cat'
                           ? 'border-primary bg-primary-container text-on-primary-container shadow-soft'
@@ -1771,170 +1966,131 @@ export default function BookingPage() {
 
                   {species === 'dog' ? (
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      {/* Basic Bath */}
-                      <div
-                        onClick={() => setGroomingPackage('basic')}
-                        className={`cursor-pointer rounded-2xl p-5 border transition-all flex flex-col justify-between ${
-                          groomingPackage === 'basic'
-                            ? 'border-primary bg-surface ring-2 ring-primary shadow-soft'
-                            : 'border-outline-variant bg-surface hover:border-outline'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center justify-between">
-                            <h3 className="type-title-medium font-bold text-on-surface">Basic Bath</h3>
-                            <input
-                              type="radio"
-                              name="grooming_package"
-                              checked={groomingPackage === 'basic'}
-                              onChange={() => setGroomingPackage('basic')}
-                              className="accent-primary"
-                            />
+                      {(
+                        [
+                          {
+                            id: 'basic' as const,
+                            title: 'Basic Bath',
+                            desc: 'Warm bath, ear cleaning, paw hygiene, and blow-dry.',
+                          },
+                          {
+                            id: 'full' as const,
+                            title: 'Full Groom',
+                            desc: 'Bath, sanitary trim, nail clip, breed styling & ear care.',
+                          },
+                          {
+                            id: 'premium' as const,
+                            title: 'Premium Groom',
+                            desc: 'Full styling, coat conditioning mask, paw balm & teeth brushing.',
+                          },
+                        ] as const
+                      ).map((pkg) => {
+                        const pkgKobo = getOptionPriceKobo('grooming', 'dog', dogSize, pkg.id);
+                        const pkgUnavailable = !loadingPricing && pkgKobo === null;
+                        return (
+                          <div
+                            key={pkg.id}
+                            onClick={() => {
+                              if (!pkgUnavailable) setGroomingPackage(pkg.id);
+                            }}
+                            className={`rounded-2xl p-5 border transition-all flex flex-col justify-between ${
+                              pkgUnavailable
+                                ? 'border-outline-variant/60 bg-surface-container-low opacity-60 cursor-not-allowed'
+                                : groomingPackage === pkg.id
+                                ? 'cursor-pointer border-primary bg-surface ring-2 ring-primary shadow-soft'
+                                : 'cursor-pointer border-outline-variant bg-surface hover:border-outline'
+                            }`}
+                          >
+                            <div>
+                              <div className="flex items-center justify-between">
+                                <h3 className="type-title-medium font-bold text-on-surface">{pkg.title}</h3>
+                                <input
+                                  type="radio"
+                                  name="grooming_package"
+                                  disabled={pkgUnavailable}
+                                  checked={groomingPackage === pkg.id}
+                                  onChange={() => {
+                                    if (!pkgUnavailable) setGroomingPackage(pkg.id);
+                                  }}
+                                  className="accent-primary"
+                                />
+                              </div>
+                              <p className="text-xs text-on-surface-variant mt-2 leading-relaxed">
+                                {pkg.desc}
+                              </p>
+                            </div>
+                            <div className="mt-4 pt-3 border-t border-outline-variant/50">
+                              <div className={`type-headline-small font-extrabold ${pkgUnavailable ? 'text-error' : 'text-primary'}`}>
+                                {formatEstimateLabel(pkgKobo)}
+                              </div>
+                              <div className="text-[11px] text-on-surface-variant capitalize">
+                                For {dogSize} dog
+                              </div>
+                            </div>
                           </div>
-                          <p className="text-xs text-on-surface-variant mt-2 leading-relaxed">
-                            Warm bath, ear cleaning, paw hygiene, and blow-dry.
-                          </p>
-                        </div>
-                        <div className="mt-4 pt-3 border-t border-outline-variant/50">
-                          <div className="type-headline-small font-extrabold text-primary">
-                            ₦{dogSize === 'small' ? '12,000' : dogSize === 'medium' ? '16,000' : '22,000'}
-                          </div>
-                          <div className="text-[11px] text-on-surface-variant capitalize">
-                            For {dogSize} dog
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Full Groom */}
-                      <div
-                        onClick={() => setGroomingPackage('full')}
-                        className={`cursor-pointer rounded-2xl p-5 border transition-all flex flex-col justify-between ${
-                          groomingPackage === 'full'
-                            ? 'border-primary bg-surface ring-2 ring-primary shadow-soft'
-                            : 'border-outline-variant bg-surface hover:border-outline'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center justify-between">
-                            <h3 className="type-title-medium font-bold text-on-surface">Full Groom</h3>
-                            <input
-                              type="radio"
-                              name="grooming_package"
-                              checked={groomingPackage === 'full'}
-                              onChange={() => setGroomingPackage('full')}
-                              className="accent-primary"
-                            />
-                          </div>
-                          <p className="text-xs text-on-surface-variant mt-2 leading-relaxed">
-                            Bath, sanitary trim, nail clip, breed styling & ear care.
-                          </p>
-                        </div>
-                        <div className="mt-4 pt-3 border-t border-outline-variant/50">
-                          <div className="type-headline-small font-extrabold text-primary">
-                            ₦{dogSize === 'small' ? '20,000' : dogSize === 'medium' ? '27,000' : '35,000'}
-                          </div>
-                          <div className="text-[11px] text-on-surface-variant capitalize">
-                            For {dogSize} dog
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Premium Groom */}
-                      <div
-                        onClick={() => setGroomingPackage('premium')}
-                        className={`cursor-pointer rounded-2xl p-5 border transition-all flex flex-col justify-between ${
-                          groomingPackage === 'premium'
-                            ? 'border-primary bg-surface ring-2 ring-primary shadow-soft'
-                            : 'border-outline-variant bg-surface hover:border-outline'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center justify-between">
-                            <h3 className="type-title-medium font-bold text-on-surface">Premium Groom</h3>
-                            <input
-                              type="radio"
-                              name="grooming_package"
-                              checked={groomingPackage === 'premium'}
-                              onChange={() => setGroomingPackage('premium')}
-                              className="accent-primary"
-                            />
-                          </div>
-                          <p className="text-xs text-on-surface-variant mt-2 leading-relaxed">
-                            Full styling, coat conditioning mask, paw balm & teeth brushing.
-                          </p>
-                        </div>
-                        <div className="mt-4 pt-3 border-t border-outline-variant/50">
-                          <div className="type-headline-small font-extrabold text-primary">
-                            ₦{dogSize === 'small' ? '25,000' : dogSize === 'medium' ? '33,000' : '42,000'}
-                          </div>
-                          <div className="text-[11px] text-on-surface-variant capitalize">
-                            For {dogSize} dog
-                          </div>
-                        </div>
-                      </div>
+                        );
+                      })}
                     </div>
                   ) : (
                     /* Cat Packages */
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {/* Basic Cat */}
-                      <div
-                        onClick={() => setGroomingPackage('basic')}
-                        className={`cursor-pointer rounded-2xl p-5 border transition-all flex flex-col justify-between ${
-                          groomingPackage === 'basic'
-                            ? 'border-primary bg-surface ring-2 ring-primary shadow-soft'
-                            : 'border-outline-variant bg-surface hover:border-outline'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center justify-between">
-                            <h3 className="font-bold text-on-surface text-base">Basic Cat Groom</h3>
-                            <input
-                              type="radio"
-                              name="grooming_cat_package"
-                              checked={groomingPackage === 'basic'}
-                              onChange={() => setGroomingPackage('basic')}
-                              className="accent-primary"
-                            />
+                      {(
+                        [
+                          {
+                            id: 'basic' as const,
+                            title: 'Basic Cat Groom',
+                            desc: 'Gentle waterless bath or brush-out, ear cleaning, and nail trimming.',
+                          },
+                          {
+                            id: 'full' as const,
+                            title: 'Full Cat Groom',
+                            desc: 'De-shedding treatment, gentle coat bath & dry, sanitary trim & ear care.',
+                          },
+                        ] as const
+                      ).map((pkg) => {
+                        const pkgKobo = getOptionPriceKobo('grooming', 'cat', dogSize, pkg.id);
+                        const pkgUnavailable = !loadingPricing && pkgKobo === null;
+                        return (
+                          <div
+                            key={pkg.id}
+                            onClick={() => {
+                              if (!pkgUnavailable) setGroomingPackage(pkg.id);
+                            }}
+                            className={`rounded-2xl p-5 border transition-all flex flex-col justify-between ${
+                              pkgUnavailable
+                                ? 'border-outline-variant/60 bg-surface-container-low opacity-60 cursor-not-allowed'
+                                : groomingPackage === pkg.id
+                                ? 'cursor-pointer border-primary bg-surface ring-2 ring-primary shadow-soft'
+                                : 'cursor-pointer border-outline-variant bg-surface hover:border-outline'
+                            }`}
+                          >
+                            <div>
+                              <div className="flex items-center justify-between">
+                                <h3 className="font-bold text-on-surface text-base">{pkg.title}</h3>
+                                <input
+                                  type="radio"
+                                  name="grooming_cat_package"
+                                  disabled={pkgUnavailable}
+                                  checked={groomingPackage === pkg.id}
+                                  onChange={() => {
+                                    if (!pkgUnavailable) setGroomingPackage(pkg.id);
+                                  }}
+                                  className="accent-primary"
+                                />
+                              </div>
+                              <p className="text-xs text-on-surface-variant mt-2 leading-relaxed">
+                                {pkg.desc}
+                              </p>
+                            </div>
+                            <div className="mt-4 pt-3 border-t border-outline-variant/50">
+                              <div className={`type-headline-small font-extrabold ${pkgUnavailable ? 'text-error' : 'text-primary'}`}>
+                                {formatEstimateLabel(pkgKobo)}
+                              </div>
+                              <div className="text-[11px] text-on-surface-variant">All cats</div>
+                            </div>
                           </div>
-                          <p className="text-xs text-on-surface-variant mt-2 leading-relaxed">
-                            Gentle waterless bath or brush-out, ear cleaning, and nail trimming.
-                          </p>
-                        </div>
-                        <div className="mt-4 pt-3 border-t border-outline-variant/50">
-                          <div className="type-headline-small font-extrabold text-primary">₦15,000</div>
-                          <div className="text-[11px] text-on-surface-variant">All cats</div>
-                        </div>
-                      </div>
-
-                      {/* Full Cat */}
-                      <div
-                        onClick={() => setGroomingPackage('full')}
-                        className={`cursor-pointer rounded-2xl p-5 border transition-all flex flex-col justify-between ${
-                          groomingPackage === 'full'
-                            ? 'border-primary bg-surface ring-2 ring-primary shadow-soft'
-                            : 'border-outline-variant bg-surface hover:border-outline'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center justify-between">
-                            <h3 className="font-bold text-on-surface text-base">Full Cat Groom</h3>
-                            <input
-                              type="radio"
-                              name="grooming_cat_package"
-                              checked={groomingPackage === 'full'}
-                              onChange={() => setGroomingPackage('full')}
-                              className="accent-primary"
-                            />
-                          </div>
-                          <p className="text-xs text-on-surface-variant mt-2 leading-relaxed">
-                            De-shedding treatment, gentle coat bath & dry, sanitary trim & ear care.
-                          </p>
-                        </div>
-                        <div className="mt-4 pt-3 border-t border-outline-variant/50">
-                          <div className="type-headline-small font-extrabold text-primary">₦22,000</div>
-                          <div className="text-[11px] text-on-surface-variant">All cats</div>
-                        </div>
-                      </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -1965,7 +2121,7 @@ export default function BookingPage() {
                         Daycare Price
                       </div>
                       <div className="text-3xl font-extrabold text-primary mt-1">
-                        ₦12,000{' '}
+                        {formatEstimateLabel(getCatalogPriceAmountKobo(pricingItems, { serviceType: 'DAYCARE' }))}{' '}
                         <span className="text-sm font-normal text-on-surface-variant">
                           per pet / calendar day
                         </span>
@@ -2017,7 +2173,7 @@ export default function BookingPage() {
                         Boarding Price
                       </div>
                       <div className="text-3xl font-extrabold text-primary mt-1">
-                        ₦25,000{' '}
+                        {formatEstimateLabel(getCatalogPriceAmountKobo(pricingItems, { serviceType: 'BOARDING' }))}{' '}
                         <span className="text-sm font-normal text-on-surface-variant">
                           per pet / night
                         </span>
@@ -2053,27 +2209,34 @@ export default function BookingPage() {
             )}
 
             {/* Action Bar */}
-            <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-outline-variant">
-              <div>
-                <span className="text-xs uppercase tracking-wider font-bold text-on-surface-variant">
-                  Current Estimate
-                </span>
-                <div className="text-2xl font-extrabold text-on-surface">
-                  ₦{getPrice().toLocaleString('en-NG')}
-                </div>
-              </div>
+            {(() => {
+              const currentPriceKobo = getPriceKobo();
+              const cannotProceed = loadingPricing || currentPriceKobo === null;
+              return (
+                <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-outline-variant">
+                  <div>
+                    <span className="text-xs uppercase tracking-wider font-bold text-on-surface-variant">
+                      Current Estimate
+                    </span>
+                    <div className={`text-2xl font-extrabold ${currentPriceKobo === null && !loadingPricing ? 'text-error' : 'text-on-surface'}`}>
+                      {formatEstimateLabel(currentPriceKobo)}
+                    </div>
+                  </div>
 
-              <button
-                type="button"
-                onClick={handleContinueFromServiceOptions}
-                className="type-label-large w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-6 py-3 rounded-full shadow-soft hover:shadow-medium transition-all"
-              >
-                <span>Continue to Booking</span>
-                <svg className="w-5 h-5 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                </svg>
-              </button>
-            </div>
+                  <button
+                    type="button"
+                    disabled={cannotProceed}
+                    onClick={handleContinueFromServiceOptions}
+                    className="type-label-large w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-6 py-3 rounded-full shadow-soft hover:shadow-medium transition-all disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <span>{currentPriceKobo === null && !loadingPricing ? 'Price Unavailable' : 'Continue to Booking'}</span>
+                    <svg className="w-5 h-5 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                    </svg>
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         )}
 
@@ -2110,7 +2273,7 @@ export default function BookingPage() {
                   {service === 'grooming' ? `${species} (${groomingPackage})` : service}
                 </span>
               </div>
-              <span className="font-bold text-on-surface">₦{getPrice().toLocaleString('en-NG')}</span>
+              <span className="font-bold text-on-surface">{formatEstimateLabel(getPriceKobo())}</span>
             </div>
 
             {/* Tabs for Sign In vs Create Account */}
@@ -2733,9 +2896,15 @@ export default function BookingPage() {
               <div className="pt-2 border-t border-outline-variant/60 flex items-center justify-between">
                 <span className="text-xs font-bold text-on-surface-variant">Estimated Total:</span>
                 <span className="text-2xl font-extrabold text-primary">
-                  ₦{getPrice().toLocaleString('en-NG')}
+                  {formatEstimateLabel(getPriceKobo())}
                 </span>
               </div>
+              {packageSyncNotice && (
+                <div className="p-3 rounded-xl border border-primary/40 bg-primary-container/30 text-xs text-on-surface flex items-start gap-2">
+                  <span aria-hidden="true">ℹ️</span>
+                  <span>{packageSyncNotice}</span>
+                </div>
+              )}
             </div>
 
             {/* Next Step Transition: Pet Selection */}
@@ -2795,7 +2964,10 @@ export default function BookingPage() {
                     return (
                       <div
                         key={pet.id}
-                        onClick={() => setSelectedPet(pet.id)}
+                        onClick={() => {
+                          setSelectedPet(pet.id);
+                          syncSelectionWithPet(pet);
+                        }}
                         className={`cursor-pointer p-4 rounded-xl border flex items-center justify-between transition-all ${
                           isSelected
                             ? 'border-primary bg-primary-container/40 ring-1 ring-primary'
@@ -2815,7 +2987,10 @@ export default function BookingPage() {
                           type="radio"
                           name="pet_select"
                           checked={isSelected}
-                          onChange={() => setSelectedPet(pet.id)}
+                          onChange={() => {
+                            setSelectedPet(pet.id);
+                            syncSelectionWithPet(pet);
+                          }}
                           className="accent-primary"
                         />
                       </div>
@@ -3043,21 +3218,30 @@ export default function BookingPage() {
               const dogTier = isDog ? calculateDogSizeTier(petWeight) : null;
               const missingDogWeight = isDog && dogTier === null;
 
-              // Price computation
+              // Price computation strictly from database PriceItem catalog
               let priceResult = null;
-              let priceError = null;
+              let priceError: string | null = null;
               if (!missingDogWeight) {
-                try {
-                  const effectivePkg = (activePet?.species === 'CAT' && groomingPackage === 'premium' ? 'full' : groomingPackage).toUpperCase() as 'BASIC' | 'FULL' | 'PREMIUM';
-                  priceResult = calculatePrice({
-                    serviceType: 'GROOMING',
-                    species: activePet?.species === 'CAT' ? 'CAT' : 'DOG',
-                    weightKg: petWeight,
-                    groomingPackage: effectivePkg,
-                    quantity: 1,
-                  });
-                } catch (e: any) {
-                  priceError = e.message;
+                if (loadingPricing) {
+                  priceError = 'Loading active service pricing...';
+                } else {
+                  try {
+                    const effectivePkg = (
+                      activePet?.species === 'CAT' && groomingPackage === 'premium' ? 'full' : groomingPackage
+                    ).toUpperCase() as 'BASIC' | 'FULL' | 'PREMIUM';
+                    priceResult = calculatePriceFromItems(
+                      {
+                        serviceType: 'GROOMING',
+                        species: activePet?.species === 'CAT' ? 'CAT' : 'DOG',
+                        weightKg: petWeight,
+                        groomingPackage: effectivePkg,
+                        quantity: 1,
+                      },
+                      pricingItems
+                    );
+                  } catch (e: any) {
+                    priceError = e?.message || 'Service pricing is currently unavailable.';
+                  }
                 }
               }
 
@@ -3205,6 +3389,14 @@ export default function BookingPage() {
                     </div>
                   )}
 
+                  {/* Grooming Pricing Unavailable Error */}
+                  {!missingDogWeight && !priceResult && priceError && (
+                    <div className="p-4 bg-error-container/30 border border-error rounded-xl text-xs space-y-1">
+                      <p className="font-bold text-error">Pricing Unavailable</p>
+                      <p className="text-on-surface-variant">{priceError}</p>
+                    </div>
+                  )}
+
                   {/* Review Error Notification */}
                   {reviewError && (
                     <div className="p-4 bg-error-container/30 border border-error rounded-xl text-xs space-y-1 animate-fadeIn">
@@ -3226,6 +3418,8 @@ export default function BookingPage() {
                       type="button"
                       disabled={
                         loadingReview ||
+                        loadingPricing ||
+                        !priceResult ||
                         missingDogWeight ||
                         !groomingSlot ||
                         loadingGroomingSlots ||
@@ -3264,13 +3458,27 @@ export default function BookingPage() {
               const totalDays = daycareStartDate && effectiveEnd ? countDaycareDays(daycareStartDate, effectiveEnd) : 0;
               const isDateRangeValid = daycareStartDate && effectiveEnd && effectiveEnd >= daycareStartDate && totalDays > 0;
 
-              const priceResult = isDateRangeValid
-                ? calculatePrice({
-                    serviceType: 'DAYCARE',
-                    species: activePet?.species === 'CAT' ? 'CAT' : 'DOG',
-                    quantity: totalDays,
-                  })
-                : null;
+              let priceResult = null;
+              let daycarePriceError: string | null = null;
+              if (isDateRangeValid) {
+                if (loadingPricing) {
+                  daycarePriceError = 'Loading active daycare pricing...';
+                } else {
+                  try {
+                    priceResult = calculatePriceFromItems(
+                      {
+                        serviceType: 'DAYCARE',
+                        species: activePet?.species === 'CAT' ? 'CAT' : 'DOG',
+                        quantity: totalDays,
+                      },
+                      pricingItems
+                    );
+                  } catch (e: any) {
+                    daycarePriceError = e?.message || 'Daycare pricing is currently unavailable.';
+                  }
+                }
+              }
+              const daycareUnitKobo = getCatalogPriceAmountKobo(pricingItems, { serviceType: 'DAYCARE' });
 
               const isAvailable = daycareAvailData?.available ?? true;
               const firstUnavailable = daycareAvailData?.firstUnavailableDate;
@@ -3282,7 +3490,7 @@ export default function BookingPage() {
                       Select Daycare Date or Date Range
                     </h2>
                     <p className="type-body-small text-on-surface-variant mt-0.5">
-                      Daycare hours: <strong>8:00 AM – 8:00 PM</strong> (Lagos Time). ₦12,000 per pet / calendar day. Maximum 20 daycare places per day.
+                      Daycare hours: <strong>8:00 AM – 8:00 PM</strong> (Lagos Time). {formatEstimateLabel(daycareUnitKobo)} per pet / calendar day. Maximum {serviceConfigs.DAYCARE?.defaultCapacity ?? 20} daycare places per day.
                     </p>
                   </div>
 
@@ -3396,7 +3604,7 @@ export default function BookingPage() {
                     <div className="bg-surface-container-low rounded-xl border border-outline-variant p-4 space-y-2">
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-on-surface-variant">
-                          Daycare Rate (₦12,000 × {priceResult.quantity} day{priceResult.quantity > 1 ? 's' : ''})
+                          Daycare Rate ({priceResult.formattedUnitPrice} × {priceResult.quantity} day{priceResult.quantity > 1 ? 's' : ''})
                         </span>
                         <span className="font-bold text-on-surface">{priceResult.formattedTotal}</span>
                       </div>
@@ -3406,6 +3614,13 @@ export default function BookingPage() {
                           {priceResult.formattedTotal}
                         </span>
                       </div>
+                    </div>
+                  )}
+
+                  {isDateRangeValid && !priceResult && daycarePriceError && (
+                    <div className="p-4 bg-error-container/30 border border-error rounded-xl text-xs space-y-1">
+                      <p className="font-bold text-error">Pricing Unavailable</p>
+                      <p className="text-on-surface-variant">{daycarePriceError}</p>
                     </div>
                   )}
 
@@ -3428,7 +3643,7 @@ export default function BookingPage() {
                     </button>
                     <button
                       type="button"
-                      disabled={loadingReview || !isDateRangeValid || loadingDaycareAvail || !isAvailable}
+                      disabled={loadingReview || loadingPricing || !priceResult || !isDateRangeValid || loadingDaycareAvail || !isAvailable}
                       onClick={handleProceedToReview}
                       className="w-full sm:w-auto type-label-large inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-6 py-3 rounded-full shadow-soft hover:shadow-medium transition-all disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
@@ -3460,13 +3675,27 @@ export default function BookingPage() {
               const totalNights = boardingCheckIn && boardingCheckOut ? countBoardingNights(boardingCheckIn, boardingCheckOut) : 0;
               const isStayValid = boardingCheckIn && boardingCheckOut && boardingCheckOut > boardingCheckIn && totalNights > 0;
 
-              const priceResult = isStayValid
-                ? calculatePrice({
-                    serviceType: 'BOARDING',
-                    species: activePet?.species === 'CAT' ? 'CAT' : 'DOG',
-                    quantity: totalNights,
-                  })
-                : null;
+              let priceResult = null;
+              let boardingPriceError: string | null = null;
+              if (isStayValid) {
+                if (loadingPricing) {
+                  boardingPriceError = 'Loading active boarding pricing...';
+                } else {
+                  try {
+                    priceResult = calculatePriceFromItems(
+                      {
+                        serviceType: 'BOARDING',
+                        species: activePet?.species === 'CAT' ? 'CAT' : 'DOG',
+                        quantity: totalNights,
+                      },
+                      pricingItems
+                    );
+                  } catch (e: any) {
+                    boardingPriceError = e?.message || 'Boarding pricing is currently unavailable.';
+                  }
+                }
+              }
+              const boardingUnitKobo = getCatalogPriceAmountKobo(pricingItems, { serviceType: 'BOARDING' });
 
               const isAvailable = boardingAvailData?.available ?? true;
               const firstUnavailable = boardingAvailData?.firstUnavailableNight;
@@ -3478,8 +3707,8 @@ export default function BookingPage() {
                       Select Boarding Check-In &amp; Check-Out Dates
                     </h2>
                     <p className="type-body-small text-on-surface-variant mt-0.5">
-                      Stay Window: Check-in from <strong>8:00 PM</strong>, Check-out by <strong>8:00 AM</strong> (Lagos Time). ₦25,000 per pet / night.
-                      Maximum 16 kennel spaces per night. The check-out day does not use a kennel space (BR-010).
+                      Stay Window: Check-in from <strong>8:00 PM</strong>, Check-out by <strong>8:00 AM</strong> (Lagos Time). {formatEstimateLabel(boardingUnitKobo)} per pet / night.
+                      Maximum {serviceConfigs.BOARDING?.defaultCapacity ?? 16} kennel spaces per night. The check-out day does not use a kennel space (BR-010).
                     </p>
                   </div>
 
@@ -3558,7 +3787,7 @@ export default function BookingPage() {
                     <div className="bg-surface-container-low rounded-xl border border-outline-variant p-4 space-y-2">
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-on-surface-variant">
-                          Boarding Fee (₦25,000 × {priceResult.quantity} night{priceResult.quantity > 1 ? 's' : ''})
+                          Boarding Fee ({priceResult.formattedUnitPrice} × {priceResult.quantity} night{priceResult.quantity > 1 ? 's' : ''})
                         </span>
                         <span className="font-bold text-on-surface">{priceResult.formattedTotal}</span>
                       </div>
@@ -3568,6 +3797,13 @@ export default function BookingPage() {
                           {priceResult.formattedTotal}
                         </span>
                       </div>
+                    </div>
+                  )}
+
+                  {isStayValid && !priceResult && boardingPriceError && (
+                    <div className="p-4 bg-error-container/30 border border-error rounded-xl text-xs space-y-1">
+                      <p className="font-bold text-error">Pricing Unavailable</p>
+                      <p className="text-on-surface-variant">{boardingPriceError}</p>
                     </div>
                   )}
 
@@ -3590,7 +3826,7 @@ export default function BookingPage() {
                     </button>
                     <button
                       type="button"
-                      disabled={loadingReview || !isStayValid || loadingBoardingAvail || !isAvailable}
+                      disabled={loadingReview || loadingPricing || !priceResult || !isStayValid || loadingBoardingAvail || !isAvailable}
                       onClick={handleProceedToReview}
                       className="w-full sm:w-auto type-label-large inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-6 py-3 rounded-full shadow-soft hover:shadow-medium transition-all disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >

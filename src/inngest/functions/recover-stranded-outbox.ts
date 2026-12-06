@@ -47,10 +47,15 @@ export async function runStrandedOutboxRecovery(params?: {
   }
 
   const events = strandedRecords.map((record) => {
-    // Distinguish verification emails (linked to an AuthToken) from welcome emails (tokenId is null)
+    // Distinguish welcome emails (tokenId is null) vs PASSWORD_RESET vs EMAIL_VERIFICATION
     const isWelcome = !record.tokenId;
+    const isPasswordReset = record.authToken?.purpose === 'PASSWORD_RESET';
     return {
-      name: isWelcome ? 'auth/welcome.email.requested' : 'auth/verification.email.requested',
+      name: isWelcome
+        ? 'auth/welcome.email.requested'
+        : isPasswordReset
+        ? 'auth/password-reset.email.requested'
+        : 'auth/verification.email.requested',
       data: {
         outboxId: record.id,
         email: record.toEmail,

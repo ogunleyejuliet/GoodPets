@@ -148,6 +148,40 @@ export async function createWelcomeEmailOutboxRecord(
 }
 
 /**
+ * Creates an EmailOutbox record for a password reset email.
+ * Stores AES-256-GCM encrypted payload containing the type, 6-digit code, and optional name.
+ */
+export async function createPasswordResetOutboxRecord(
+  params: {
+    userId: string;
+    tokenId: string;
+    toEmail: string;
+    rawCode: string;
+    name?: string | null;
+  },
+  tx: Prisma.TransactionClient = prisma
+): Promise<EmailOutbox> {
+  const payloadString = JSON.stringify({
+    type: 'PASSWORD_RESET',
+    code: params.rawCode,
+    name: params.name || null,
+  });
+  const encryptedPayload = encryptTokenPayload(payloadString);
+
+  return await tx.emailOutbox.create({
+    data: {
+      userId: params.userId,
+      tokenId: params.tokenId,
+      toEmail: params.toEmail.trim().toLowerCase(),
+      encryptedPayload,
+      status: 'PENDING',
+      attempts: 0,
+      scheduledAt: new Date(),
+    },
+  });
+}
+
+/**
  * Claims a pending or stale outbox record for processing using an atomic conditional update.
  * Prevents duplicate processing across multiple concurrent workers.
  */
@@ -269,7 +303,7 @@ export async function findStrandedPendingOutboxRecords(
   strandedMinutes: number = 2,
   limit: number = 50,
   db: typeof prisma = prisma
-): Promise<Array<{ id: string; toEmail: string; userId: string; tokenId?: string | null; createdAt: Date; user?: { name: string | null } | null }>> {
+): Promise<Array<{ id: string; toEmail: string; userId: string; tokenId?: string | null; createdAt: Date; user?: { name: string | null } | null; authToken?: { purpose: string } | null }>> {
   const now = new Date();
   const cutoff = new Date(now.getTime() - strandedMinutes * 60 * 1000);
 
@@ -299,6 +333,11 @@ export async function findStrandedPendingOutboxRecords(
       user: {
         select: {
           name: true,
+        },
+      },
+      authToken: {
+        select: {
+          purpose: true,
         },
       },
     },

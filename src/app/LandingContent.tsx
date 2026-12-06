@@ -3,11 +3,51 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import {
+  formatNaira,
+  getCatalogPriceAmountKobo,
+  getLowestGroomingPriceKobo,
+  PublicPricingCatalog,
+} from '@/lib/pricing';
 
-export default function LandingContent() {
+interface LandingContentProps {
+  initialPricingCatalog?: PublicPricingCatalog;
+}
+
+export default function LandingContent({ initialPricingCatalog }: LandingContentProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [faqOpen, setFaqOpen] = useState<number | null>(0);
   const [assistantModalOpen, setAssistantModalOpen] = useState(false);
+
+  const catalogItems = initialPricingCatalog?.items ?? {};
+  const groomingLowestKobo = getLowestGroomingPriceKobo(catalogItems);
+  const dogBasicSmallKobo = getCatalogPriceAmountKobo(catalogItems, {
+    serviceType: 'GROOMING',
+    species: 'DOG',
+    sizeTier: 'SMALL',
+    groomingPackage: 'BASIC',
+  });
+  const catBasicKobo = getCatalogPriceAmountKobo(catalogItems, {
+    serviceType: 'GROOMING',
+    species: 'CAT',
+    sizeTier: null,
+    groomingPackage: 'BASIC',
+  });
+  const fullGroomingPrices = Object.values(catalogItems)
+    .filter((i) => i.serviceType === 'GROOMING' && i.groomingPackage === 'FULL')
+    .map((i) => i.amountKobo);
+  const groomingFullFromKobo = fullGroomingPrices.length > 0 ? Math.min(...fullGroomingPrices) : null;
+
+  const premiumGroomingPrices = Object.values(catalogItems)
+    .filter((i) => i.serviceType === 'GROOMING' && i.groomingPackage === 'PREMIUM')
+    .map((i) => i.amountKobo);
+  const groomingPremiumFromKobo = premiumGroomingPrices.length > 0 ? Math.min(...premiumGroomingPrices) : null;
+
+  const daycareKobo = getCatalogPriceAmountKobo(catalogItems, { serviceType: 'DAYCARE' });
+  const boardingKobo = getCatalogPriceAmountKobo(catalogItems, { serviceType: 'BOARDING' });
+  const groomingAvailable = groomingLowestKobo !== null;
+  const daycareAvailable = daycareKobo !== null;
+  const boardingAvailable = boardingKobo !== null;
 
   const toggleFaq = (index: number) => {
     setFaqOpen(faqOpen === index ? null : index);
@@ -324,8 +364,18 @@ export default function LandingContent() {
                     <div className="flex items-baseline justify-between mb-2">
                       <h3 className="type-title-large font-bold text-on-surface">Grooming</h3>
                       <div className="text-right">
-                        <span className="type-body-small text-on-surface-variant block">From</span>
-                        <span className="type-headline-small font-extrabold text-primary">₦12,000</span>
+                        {groomingLowestKobo !== null ? (
+                          <>
+                            <span className="type-body-small text-on-surface-variant block">From</span>
+                            <span className="type-headline-small font-extrabold text-primary">
+                              {formatNaira(groomingLowestKobo)}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-xs font-bold text-error bg-error-container/30 px-2.5 py-1 rounded-full">
+                            Unavailable
+                          </span>
+                        )}
                       </div>
                     </div>
                     <p className="type-body-medium text-on-surface-variant leading-relaxed mb-6">
@@ -335,29 +385,48 @@ export default function LandingContent() {
                       <div className="type-label-medium font-bold text-on-surface">Package Overview:</div>
                       <div className="flex items-center justify-between text-xs text-on-surface-variant">
                         <span>Basic Bath (Small Dog / Cat)</span>
-                        <span className="font-semibold text-on-surface">₦12,000 / ₦15,000</span>
+                        <span className="font-semibold text-on-surface">
+                          {dogBasicSmallKobo !== null || catBasicKobo !== null
+                            ? `${dogBasicSmallKobo !== null ? formatNaira(dogBasicSmallKobo) : 'Unavailable'} / ${
+                                catBasicKobo !== null ? formatNaira(catBasicKobo) : 'Unavailable'
+                              }`
+                            : 'Unavailable'}
+                        </span>
                       </div>
                       <div className="flex items-center justify-between text-xs text-on-surface-variant">
                         <span>Full Groom (Bath + Haircut)</span>
-                        <span className="font-semibold text-on-surface">From ₦20,000</span>
+                        <span className="font-semibold text-on-surface">
+                          {groomingFullFromKobo !== null ? `From ${formatNaira(groomingFullFromKobo)}` : 'Unavailable'}
+                        </span>
                       </div>
                       <div className="flex items-center justify-between text-xs text-on-surface-variant">
-                        <span>Premium Groom (with Teeth & Deshed)</span>
-                        <span className="font-semibold text-on-surface">From ₦25,000</span>
+                        <span>Premium Groom (Dogs, Teeth &amp; Deshed)</span>
+                        <span className="font-semibold text-on-surface">
+                          {groomingPremiumFromKobo !== null ? `From ${formatNaira(groomingPremiumFromKobo)}` : 'Unavailable'}
+                        </span>
                       </div>
                     </div>
                   </div>
                 </div>
                 <div className="p-6 pt-0">
-                  <Link
-                    href="/book?service=grooming"
-                    className="type-label-large w-full inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] py-3 px-6 rounded-full shadow-soft hover:shadow-medium transition-all cursor-pointer"
-                  >
-                    <span>Book Grooming</span>
-                    <svg className="w-4 h-4 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                    </svg>
-                  </Link>
+                  {groomingAvailable ? (
+                    <Link
+                      href="/book?service=grooming"
+                      className="type-label-large w-full inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] py-3 px-6 rounded-full shadow-soft hover:shadow-medium transition-all cursor-pointer"
+                    >
+                      <span>Book Grooming</span>
+                      <svg className="w-4 h-4 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                      </svg>
+                    </Link>
+                  ) : (
+                    <span
+                      aria-disabled="true"
+                      className="type-label-large w-full inline-flex items-center justify-center bg-surface-container text-on-surface-variant py-3 px-6 rounded-full border border-outline-variant cursor-not-allowed"
+                    >
+                      Pricing Currently Unavailable
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -380,9 +449,19 @@ export default function LandingContent() {
                     <div className="flex items-baseline justify-between mb-2">
                       <h3 className="type-title-large font-bold text-on-surface">Daycare</h3>
                       <div className="text-right">
-                        <span className="type-body-small text-on-surface-variant block">Flat Rate</span>
-                        <span className="type-headline-small font-extrabold text-primary">₦12,000</span>
-                        <span className="text-xs text-on-surface-variant"> / day</span>
+                        {daycareKobo !== null ? (
+                          <>
+                            <span className="type-body-small text-on-surface-variant block">Flat Rate</span>
+                            <span className="type-headline-small font-extrabold text-primary">
+                              {formatNaira(daycareKobo)}
+                            </span>
+                            <span className="text-xs text-on-surface-variant"> / day</span>
+                          </>
+                        ) : (
+                          <span className="text-xs font-bold text-error bg-error-container/30 px-2.5 py-1 rounded-full">
+                            Unavailable
+                          </span>
+                        )}
                       </div>
                     </div>
                     <p className="type-body-medium text-on-surface-variant leading-relaxed mb-6">
@@ -392,29 +471,38 @@ export default function LandingContent() {
                       <div className="type-label-medium font-bold text-on-surface">What is included:</div>
                       <div className="flex items-center gap-2 text-xs text-on-surface-variant">
                         <span className="text-secondary font-bold">✓</span>
-                        <span>07:00 – 19:00 hours with staff supervision</span>
+                        <span>08:00 – 20:00 hours with staff supervision</span>
                       </div>
                       <div className="flex items-center gap-2 text-xs text-on-surface-variant">
                         <span className="text-secondary font-bold">✓</span>
-                        <span>Separated play areas for small & large pets</span>
+                        <span>Separated play areas for small &amp; large pets</span>
                       </div>
                       <div className="flex items-center gap-2 text-xs text-on-surface-variant">
                         <span className="text-secondary font-bold">✓</span>
-                        <span>Rest periods & filtered fresh drinking water</span>
+                        <span>Rest periods &amp; filtered fresh drinking water</span>
                       </div>
                     </div>
                   </div>
                 </div>
                 <div className="p-6 pt-0">
-                  <Link
-                    href="/book?service=daycare"
-                    className="type-label-large w-full inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] py-3 px-6 rounded-full shadow-soft hover:shadow-medium transition-all cursor-pointer"
-                  >
-                    <span>Book Daycare</span>
-                    <svg className="w-4 h-4 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                    </svg>
-                  </Link>
+                  {daycareAvailable ? (
+                    <Link
+                      href="/book?service=daycare"
+                      className="type-label-large w-full inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] py-3 px-6 rounded-full shadow-soft hover:shadow-medium transition-all cursor-pointer"
+                    >
+                      <span>Book Daycare</span>
+                      <svg className="w-4 h-4 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                      </svg>
+                    </Link>
+                  ) : (
+                    <span
+                      aria-disabled="true"
+                      className="type-label-large w-full inline-flex items-center justify-center bg-surface-container text-on-surface-variant py-3 px-6 rounded-full border border-outline-variant cursor-not-allowed"
+                    >
+                      Pricing Currently Unavailable
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -437,9 +525,19 @@ export default function LandingContent() {
                     <div className="flex items-baseline justify-between mb-2">
                       <h3 className="type-title-large font-bold text-on-surface">Boarding</h3>
                       <div className="text-right">
-                        <span className="type-body-small text-on-surface-variant block">Per Night</span>
-                        <span className="type-headline-small font-extrabold text-primary">₦25,000</span>
-                        <span className="text-xs text-on-surface-variant"> / night</span>
+                        {boardingKobo !== null ? (
+                          <>
+                            <span className="type-body-small text-on-surface-variant block">Per Night</span>
+                            <span className="type-headline-small font-extrabold text-primary">
+                              {formatNaira(boardingKobo)}
+                            </span>
+                            <span className="text-xs text-on-surface-variant"> / night</span>
+                          </>
+                        ) : (
+                          <span className="text-xs font-bold text-error bg-error-container/30 px-2.5 py-1 rounded-full">
+                            Unavailable
+                          </span>
+                        )}
                       </div>
                     </div>
                     <p className="type-body-medium text-on-surface-variant leading-relaxed mb-6">
@@ -453,7 +551,7 @@ export default function LandingContent() {
                       </div>
                       <div className="flex items-center gap-2 text-xs text-on-surface-variant">
                         <span className="text-tertiary font-bold">✓</span>
-                        <span>Scheduled morning, afternoon & evening care</span>
+                        <span>Scheduled morning, afternoon &amp; evening care</span>
                       </div>
                       <div className="flex items-center gap-2 text-xs text-on-surface-variant">
                         <span className="text-tertiary font-bold">✓</span>
@@ -463,15 +561,24 @@ export default function LandingContent() {
                   </div>
                 </div>
                 <div className="p-6 pt-0">
-                  <Link
-                    href="/book?service=boarding"
-                    className="type-label-large w-full inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] py-3 px-6 rounded-full shadow-soft hover:shadow-medium transition-all cursor-pointer"
-                  >
-                    <span>Book Boarding</span>
-                    <svg className="w-4 h-4 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                    </svg>
-                  </Link>
+                  {boardingAvailable ? (
+                    <Link
+                      href="/book?service=boarding"
+                      className="type-label-large w-full inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] py-3 px-6 rounded-full shadow-soft hover:shadow-medium transition-all cursor-pointer"
+                    >
+                      <span>Book Boarding</span>
+                      <svg className="w-4 h-4 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                      </svg>
+                    </Link>
+                  ) : (
+                    <span
+                      aria-disabled="true"
+                      className="type-label-large w-full inline-flex items-center justify-center bg-surface-container text-on-surface-variant py-3 px-6 rounded-full border border-outline-variant cursor-not-allowed"
+                    >
+                      Pricing Currently Unavailable
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

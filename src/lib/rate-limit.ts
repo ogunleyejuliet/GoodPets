@@ -10,7 +10,11 @@ export type RateLimitPurpose =
   | 'availability:ip'
   | 'booking:user'
   | 'booking:ip'
-  | 'resend:email';
+  | 'resend:email'
+  | 'password_reset:email'
+  | 'password_reset:ip'
+  | 'password_reset_complete:email'
+  | 'password_reset_complete:ip';
 
 export interface RateLimitRule {
   key: string;

@@ -463,26 +463,150 @@ function AuthContent() {
   // ----------------------------------------------------
   // Form States: Reset Password
   // ----------------------------------------------------
-  const [resetEmail, setResetEmail] = useState('');
-  const [resetSubmitted, setResetSubmitted] = useState(false);
+  const initialResetEmail = searchParams.get('email') || '';
+  const initialResetCode = (searchParams.get('code') || '').replace(/\D/g, '').slice(0, 6);
+  const [resetStep, setResetStep] = useState<'request' | 'complete' | 'done'>(
+    initialResetCode.length === 6 ? 'complete' : 'request'
+  );
+  const [resetEmail, setResetEmail] = useState(initialResetEmail);
+  const [resetCode, setResetCode] = useState(initialResetCode);
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
+  const [showResetNewPassword, setShowResetNewPassword] = useState(false);
+  const [showResetConfirmPassword, setShowResetConfirmPassword] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [resetError, setResetError] = useState<string | null>(null);
+  const [resetFieldErrors, setResetFieldErrors] = useState<{
+    email?: string;
+    code?: string;
+    password?: string;
+    confirmPassword?: string;
+  }>({});
 
-  const handleResetSubmit = (e: React.FormEvent) => {
+  const handleResetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = resetEmail.trim();
-
-    if (!trimmed) {
-      setResetError('Email address is required.');
+    const trimmed = resetEmail.trim().toLowerCase();
+    const emailValidation = validateEmail(trimmed);
+    if (emailValidation) {
+      setResetError(emailValidation);
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      setResetError('Please enter a valid email address.');
-      return;
-    }
-
+    setResetLoading(true);
     setResetError(null);
-    setResetSubmitted(true);
+    setResetNotice(null);
+
+    try {
+      const res = await fetch('/api/auth/password-reset/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({ email: trimmed }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      setResetLoading(false);
+
+      if (!res.ok) {
+        setResetError(
+          data.error || 'Unable to process password reset request. Please try again.'
+        );
+        return;
+      }
+
+      setResetEmail(trimmed);
+      setResetNotice(
+        data.message ||
+          'If an active account exists for this email address, a 6-digit password reset code has been sent.'
+      );
+      setResetStep('complete');
+    } catch {
+      setResetLoading(false);
+      setResetError(
+        'Unable to connect to the server. Please check your connection and try again.'
+      );
+    }
+  };
+
+  const handleResetCompleteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetError(null);
+
+    const cleanEmail = resetEmail.trim().toLowerCase();
+    const cleanCode = resetCode.trim();
+    const cleanPassword = resetNewPassword.trim();
+    const cleanConfirm = resetConfirmPassword.trim();
+
+    const errors: {
+      email?: string;
+      code?: string;
+      password?: string;
+      confirmPassword?: string;
+    } = {};
+
+    const emailErr = validateEmail(cleanEmail);
+    if (emailErr) errors.email = emailErr;
+
+    if (!/^\d{6}$/.test(cleanCode)) {
+      errors.code = 'Please enter the 6-digit reset code from your email.';
+    }
+
+    const passwordErr = validatePassword(cleanPassword);
+    if (passwordErr) errors.password = passwordErr;
+
+    const confirmErr = validateConfirmPassword(cleanConfirm, cleanPassword);
+    if (confirmErr) errors.confirmPassword = confirmErr;
+
+    if (Object.keys(errors).length > 0) {
+      setResetFieldErrors(errors);
+      return;
+    }
+
+    setResetFieldErrors({});
+    setResetLoading(true);
+
+    try {
+      const res = await fetch('/api/auth/password-reset/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          email: cleanEmail,
+          code: cleanCode,
+          password: cleanPassword,
+          confirmPassword: cleanConfirm,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      setResetLoading(false);
+
+      if (!res.ok || !data.success) {
+        setResetError(
+          data.error || 'Unable to reset password. Please check your reset code and try again.'
+        );
+        return;
+      }
+
+      if (typeof window !== 'undefined') {
+        sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      }
+
+      setResetNewPassword('');
+      setResetConfirmPassword('');
+      setResetCode('');
+      setResetNotice(
+        data.message ||
+          'Your password has been reset and all active sessions have been signed out. Please sign in with your new password.'
+      );
+      setResetStep('done');
+    } catch {
+      setResetLoading(false);
+      setResetError(
+        'Unable to connect to the server. Please check your connection and try again.'
+      );
+    }
   };
 
   return (
@@ -666,6 +790,15 @@ function AuthContent() {
                   <Link
                     href={getModeHref('reset')}
                     scroll={false}
+                    onClick={() => {
+                      setResetStep('request');
+                      setResetError(null);
+                      setResetNotice(null);
+                      setResetCode('');
+                      setResetNewPassword('');
+                      setResetConfirmPassword('');
+                      setResetFieldErrors({});
+                    }}
                     className="text-xs font-semibold text-primary hover:underline"
                   >
                     Forgot password?
@@ -1136,39 +1269,223 @@ function AuthContent() {
             ========================================================================= */}
         {activeMode === 'reset' && (
           <div className="space-y-4">
-            {/* Backend Capability Notice */}
-            <div className="bg-surface-container-low rounded-xl p-4 border border-outline-variant/80 text-xs text-on-surface-variant space-y-2">
-              <div className="flex items-center gap-2 font-bold text-on-surface text-xs uppercase tracking-wider">
-                <span className="text-primary text-base leading-none">ℹ️</span>
-                <span>Feature Status: In Development</span>
+            {resetNotice && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="bg-success-container/70 border border-primary/30 text-on-success-container p-4 rounded-xl text-xs font-semibold leading-relaxed"
+              >
+                {resetNotice}
               </div>
-              <p className="leading-relaxed">
-                Automated password reset email dispatch (PRD Flow 12) is scheduled for integration alongside the transactional email module. Token persistence models are prepared, but outbound reset emails are not yet active in this environment.
-              </p>
-            </div>
+            )}
 
-            {resetSubmitted ? (
+            {resetError && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl border border-error/40 bg-error-container/20 text-xs text-error font-semibold flex items-start gap-2"
+              >
+                <CautionIcon />
+                <span>{resetError}</span>
+              </div>
+            )}
+
+            {resetStep === 'done' ? (
               <div className="space-y-4">
-                <div className="bg-secondary-container text-on-secondary-container p-4 rounded-xl text-xs font-semibold space-y-2">
-                  <div className="flex items-center gap-2">
-                    <span>⚠️</span>
-                    <span className="font-bold">Email Service Notice</span>
-                  </div>
-                  <p className="leading-relaxed">
-                    Automated password reset emails are currently disabled while transactional email delivery is finalized. To continue using Good Pets, please sign in with your password or create a new test account.
-                  </p>
-                </div>
-
+                <p className="text-xs text-on-surface-variant leading-relaxed">
+                  For your security, every active session on all browsers and devices has been signed out. Use your new password to sign in again.
+                </p>
                 <Link
                   href={getModeHref('login')}
                   scroll={false}
                   className="type-label-large w-full inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-6 py-3 rounded-full shadow-soft hover:shadow-medium transition-all text-center cursor-pointer"
                 >
-                  Return to Sign In
+                  Sign In with New Password
                 </Link>
               </div>
+            ) : resetStep === 'complete' ? (
+              <form noValidate onSubmit={handleResetCompleteSubmit} className="space-y-4">
+                <div>
+                  <label
+                    className="block type-label-medium font-bold text-on-surface mb-1"
+                    htmlFor="auth-reset-complete-email"
+                  >
+                    Email Address
+                  </label>
+                  <input
+                    id="auth-reset-complete-email"
+                    type="email"
+                    value={resetEmail}
+                    onChange={(e) => {
+                      setResetEmail(e.target.value);
+                      if (resetFieldErrors.email) {
+                        setResetFieldErrors((prev) => ({ ...prev, email: undefined }));
+                      }
+                      if (resetError) setResetError(null);
+                    }}
+                    placeholder="name@example.com"
+                    autoComplete="email"
+                    aria-invalid={!!resetFieldErrors.email}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border type-body-medium bg-background text-on-background focus:outline-none focus:ring-2 focus:ring-primary ${
+                      resetFieldErrors.email ? 'border-error ring-1 ring-error focus:ring-error' : 'border-outline-variant'
+                    }`}
+                  />
+                  {resetFieldErrors.email && (
+                    <div role="alert" className="flex items-center gap-1.5 mt-1.5 text-xs text-error font-semibold">
+                      <CautionIcon />
+                      <span>{resetFieldErrors.email}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    className="block type-label-medium font-bold text-on-surface mb-1"
+                    htmlFor="auth-reset-code"
+                  >
+                    6-Digit Reset Code
+                  </label>
+                  <input
+                    id="auth-reset-code"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={resetCode}
+                    onChange={(e) => {
+                      setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                      if (resetFieldErrors.code) {
+                        setResetFieldErrors((prev) => ({ ...prev, code: undefined }));
+                      }
+                      if (resetError) setResetError(null);
+                    }}
+                    placeholder="123456"
+                    autoComplete="one-time-code"
+                    aria-invalid={!!resetFieldErrors.code}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border type-body-medium font-mono tracking-widest bg-background text-on-background focus:outline-none focus:ring-2 focus:ring-primary ${
+                      resetFieldErrors.code ? 'border-error ring-1 ring-error focus:ring-error' : 'border-outline-variant'
+                    }`}
+                  />
+                  {resetFieldErrors.code && (
+                    <div role="alert" className="flex items-center gap-1.5 mt-1.5 text-xs text-error font-semibold">
+                      <CautionIcon />
+                      <span>{resetFieldErrors.code}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    className="block type-label-medium font-bold text-on-surface mb-1"
+                    htmlFor="auth-reset-new-password"
+                  >
+                    New Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="auth-reset-new-password"
+                      type={showResetNewPassword ? 'text' : 'password'}
+                      value={resetNewPassword}
+                      onChange={(e) => {
+                        setResetNewPassword(e.target.value);
+                        if (resetFieldErrors.password) {
+                          setResetFieldErrors((prev) => ({ ...prev, password: undefined }));
+                        }
+                        if (resetError) setResetError(null);
+                      }}
+                      placeholder="Minimum 8 characters"
+                      autoComplete="new-password"
+                      aria-invalid={!!resetFieldErrors.password}
+                      className={`w-full px-3.5 py-2.5 pr-10 rounded-xl border type-body-medium bg-background text-on-background focus:outline-none focus:ring-2 focus:ring-primary ${
+                        resetFieldErrors.password ? 'border-error ring-1 ring-error focus:ring-error' : 'border-outline-variant'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowResetNewPassword((prev) => !prev)}
+                      aria-label={showResetNewPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md hover:bg-surface-container-low focus:outline-none"
+                    >
+                      {showResetNewPassword ? <EyeOffIcon /> : <EyeIcon />}
+                    </button>
+                  </div>
+                  {resetFieldErrors.password && (
+                    <div role="alert" className="flex items-center gap-1.5 mt-1.5 text-xs text-error font-semibold">
+                      <CautionIcon />
+                      <span>{resetFieldErrors.password}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    className="block type-label-medium font-bold text-on-surface mb-1"
+                    htmlFor="auth-reset-confirm-password"
+                  >
+                    Confirm New Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="auth-reset-confirm-password"
+                      type={showResetConfirmPassword ? 'text' : 'password'}
+                      value={resetConfirmPassword}
+                      onChange={(e) => {
+                        setResetConfirmPassword(e.target.value);
+                        if (resetFieldErrors.confirmPassword) {
+                          setResetFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }));
+                        }
+                        if (resetError) setResetError(null);
+                      }}
+                      placeholder="Re-enter your new password"
+                      autoComplete="new-password"
+                      aria-invalid={!!resetFieldErrors.confirmPassword}
+                      className={`w-full px-3.5 py-2.5 pr-10 rounded-xl border type-body-medium bg-background text-on-background focus:outline-none focus:ring-2 focus:ring-primary ${
+                        resetFieldErrors.confirmPassword ? 'border-error ring-1 ring-error focus:ring-error' : 'border-outline-variant'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowResetConfirmPassword((prev) => !prev)}
+                      aria-label={showResetConfirmPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md hover:bg-surface-container-low focus:outline-none"
+                    >
+                      {showResetConfirmPassword ? <EyeOffIcon /> : <EyeIcon />}
+                    </button>
+                  </div>
+                  {resetFieldErrors.confirmPassword && (
+                    <div role="alert" className="flex items-center gap-1.5 mt-1.5 text-xs text-error font-semibold">
+                      <CautionIcon />
+                      <span>{resetFieldErrors.confirmPassword}</span>
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={resetLoading}
+                  className="type-label-large w-full inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-6 py-3 rounded-full shadow-soft hover:shadow-medium transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {resetLoading ? 'Resetting Password...' : 'Reset Password'}
+                </button>
+
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetStep('request');
+                      setResetError(null);
+                      setResetFieldErrors({});
+                    }}
+                    className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                  >
+                    Need a new reset code? Request again
+                  </button>
+                </div>
+              </form>
             ) : (
               <form noValidate onSubmit={handleResetSubmit} className="space-y-4">
+                <p className="text-xs text-on-surface-variant leading-relaxed">
+                  Enter your account email address to receive a single-use 6-digit password reset code (valid for 10 minutes).
+                </p>
+
                 <div>
                   <label
                     className="block type-label-medium font-bold text-on-surface mb-1"
@@ -1187,29 +1504,32 @@ function AuthContent() {
                     placeholder="name@example.com"
                     autoComplete="email"
                     aria-invalid={!!resetError}
-                    aria-describedby={resetError ? 'auth-reset-email-error' : undefined}
                     className={`w-full px-3.5 py-2.5 rounded-xl border type-body-medium bg-background text-on-background focus:outline-none focus:ring-2 focus:ring-primary ${
                       resetError ? 'border-error ring-1 ring-error focus:ring-error' : 'border-outline-variant'
                     }`}
                   />
-                  {resetError && (
-                    <div
-                      id="auth-reset-email-error"
-                      role="alert"
-                      className="flex items-center gap-1.5 mt-1.5 text-xs text-error font-semibold"
-                    >
-                      <CautionIcon />
-                      <span>{resetError}</span>
-                    </div>
-                  )}
                 </div>
 
                 <button
                   type="submit"
-                  className="type-label-large w-full inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-6 py-3 rounded-full shadow-soft hover:shadow-medium transition-all cursor-pointer mt-2"
+                  disabled={resetLoading}
+                  className="type-label-large w-full inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-6 py-3 rounded-full shadow-soft hover:shadow-medium transition-all cursor-pointer mt-2 disabled:opacity-50"
                 >
-                  Request Password Reset
+                  {resetLoading ? 'Sending Reset Code...' : 'Request Password Reset'}
                 </button>
+
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetStep('complete');
+                      setResetError(null);
+                    }}
+                    className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                  >
+                    Already have a 6-digit reset code?
+                  </button>
+                </div>
               </form>
             )}
 

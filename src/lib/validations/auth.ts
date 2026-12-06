@@ -36,3 +36,39 @@ export const signupSchema = z
 
 export type SignupInput = z.infer<typeof signupSchema>;
 
+export const passwordResetRequestSchema = z.object({
+  email: z
+    .string({ message: 'Please enter a valid email address.' })
+    .trim()
+    .toLowerCase()
+    .email('Please enter a valid email address.'),
+});
+
+export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
+
+export const passwordResetCompleteSchema = z
+  .object({
+    email: z
+      .string({ message: 'Please enter a valid email address.' })
+      .trim()
+      .toLowerCase()
+      .email('Please enter a valid email address.'),
+    code: z
+      .string({ message: 'Reset code must be exactly 6 numeric digits.' })
+      .trim()
+      .regex(/^\d{6}$/, 'Reset code must be exactly 6 numeric digits.'),
+    password: z
+      .string({ message: 'Password must be at least 8 characters.' })
+      .trim()
+      .min(8, 'Password must be at least 8 characters.'),
+    confirmPassword: z
+      .string({ message: 'Passwords do not match.' })
+      .trim(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match.',
+    path: ['confirmPassword'],
+  });
+
+export type PasswordResetCompleteInput = z.infer<typeof passwordResetCompleteSchema>;
+

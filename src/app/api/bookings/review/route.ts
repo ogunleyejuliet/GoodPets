@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireUser } from '@/lib/auth';
-import { calculatePrice, calculateDogSizeTier } from '@/lib/pricing';
+import { calculateDogSizeTier, PricingError } from '@/lib/pricing';
+import { calculateBookingPriceFromDb } from '@/lib/pricing-server';
 import {
   GROOMING_SLOTS,
   getEarliestServiceDateLagos,
@@ -358,7 +359,7 @@ export async function POST(request: NextRequest) {
     const petWeight = pet.weightKg !== null ? Number(pet.weightKg) : null;
     const dogSizeTier = pet.species === 'DOG' ? calculateDogSizeTier(petWeight) : null;
 
-    const priceResult = calculatePrice({
+    const priceResult = await calculateBookingPriceFromDb({
       serviceType: serviceType as ServiceType,
       species: pet.species as Species,
       weightKg: petWeight,
@@ -407,6 +408,12 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error: any) {
+    if (error instanceof PricingError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code },
+        { status: error.statusCode }
+      );
+    }
     console.error('Error validating booking review:', error);
     return NextResponse.json(
       { error: error.message || 'Internal server error validating booking review' },

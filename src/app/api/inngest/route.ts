@@ -2,6 +2,7 @@ import { serve } from 'inngest/next';
 import { inngest } from '@/inngest/client';
 import { sendVerificationEmailFunction } from '@/inngest/functions/send-verification-email';
 import { sendWelcomeEmailFunction } from '@/inngest/functions/send-welcome-email';
+import { sendPasswordResetEmailFunction } from '@/inngest/functions/send-password-reset-email';
 import { recoverStrandedOutboxFunction } from '@/inngest/functions/recover-stranded-outbox';
 
 /**
@@ -17,6 +18,7 @@ export const { GET, POST, PUT } = serve({
   functions: [
     sendVerificationEmailFunction,
     sendWelcomeEmailFunction,
+    sendPasswordResetEmailFunction,
     recoverStrandedOutboxFunction,
   ],
 });
