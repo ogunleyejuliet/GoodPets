@@ -1,0 +1,17 @@
+Test Procedure
+
+Signed in as Test Customer A.
+
+Opened Chrome DevTools and selected the Network tab.
+
+Changed network throttling to Offline.
+
+Clicked Sign Out.
+
+Actual Result
+
+GoodPets displayed a sign-out error.
+
+The logout request failed.
+
+Browser network error: net::ERR_INTERNET_DISCONNECTED

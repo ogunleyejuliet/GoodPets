@@ -1,0 +1,23 @@
+Test Procedure and Results
+
+Signed in as Test Customer A.
+
+Changed ChromTe DevTools Network throttling to Offline.
+
+Clicked Sign Out.
+
+GoodPets displayed a sign-out failure message and a Retry Sign out button.
+
+Confirmed that Test Customer A remained signed in.
+
+Restored Network throttling to No throttling.
+
+Clicked Retry Sign out.
+
+Actual Result
+
+The retry succeeded. GoodPets signed out Test Customer A after network connectivity was restored.
+
+Conclusion
+
+The logout network-failure edge case is fixed. A failed logout no longer silently clears the signed-in interface while leaving the server session 
