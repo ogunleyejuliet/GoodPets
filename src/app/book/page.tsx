@@ -1449,7 +1449,7 @@ export default function BookingPage() {
   return (
     <div className="min-h-screen bg-background text-on-background flex flex-col font-sans selection:bg-primary-container selection:text-on-primary-container">
       {/* Header */}
-      <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-md border-b border-outline-variant transition-colors">
+      <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-md shadow-soft transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-20">
             {/* Brand Logo */}
@@ -1838,7 +1838,7 @@ export default function BookingPage() {
         {step === 2 && service && (
           <div className="space-y-8 animate-fadeIn max-w-3xl mx-auto">
             {/* Header with back navigation */}
-            <div className="flex items-center justify-between border-b border-outline-variant pb-4">
+            <div className="flex items-center justify-between pb-2">
               <button
                 onClick={() => setStep(1)}
                 className="inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline"
@@ -2019,7 +2019,7 @@ export default function BookingPage() {
                                 {pkg.desc}
                               </p>
                             </div>
-                            <div className="mt-4 pt-3 border-t border-outline-variant/50">
+                            <div className="mt-4 pt-2">
                               <div className={`type-headline-small font-extrabold ${pkgUnavailable ? 'text-error' : 'text-primary'}`}>
                                 {formatEstimateLabel(pkgKobo)}
                               </div>
@@ -2082,7 +2082,7 @@ export default function BookingPage() {
                                 {pkg.desc}
                               </p>
                             </div>
-                            <div className="mt-4 pt-3 border-t border-outline-variant/50">
+                            <div className="mt-4 pt-2">
                               <div className={`type-headline-small font-extrabold ${pkgUnavailable ? 'text-error' : 'text-primary'}`}>
                                 {formatEstimateLabel(pkgKobo)}
                               </div>
@@ -2132,9 +2132,7 @@ export default function BookingPage() {
                     </div>
                   </div>
 
-                  <hr className="border-outline-variant/60" />
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-on-surface-variant">
+                  <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-on-surface-variant">
                     <div className="flex items-start gap-2">
                       <span className="text-success font-bold">✓</span>
                       <span>Supervised play areas grouped by temperament and size</span>
@@ -2184,9 +2182,7 @@ export default function BookingPage() {
                     </div>
                   </div>
 
-                  <hr className="border-outline-variant/60" />
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-on-surface-variant">
+                  <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-on-surface-variant">
                     <div className="flex items-start gap-2">
                       <span className="text-success font-bold">✓</span>
                       <span>Private, climate-controlled, sanitized sleeping suites</span>
@@ -2213,7 +2209,7 @@ export default function BookingPage() {
               const currentPriceKobo = getPriceKobo();
               const cannotProceed = loadingPricing || currentPriceKobo === null;
               return (
-                <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-outline-variant">
+                <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4">
                   <div>
                     <span className="text-xs uppercase tracking-wider font-bold text-on-surface-variant">
                       Current Estimate
@@ -2844,7 +2840,7 @@ export default function BookingPage() {
 
             {/* Preserved Booking Summary Card */}
             <div className="bg-surface rounded-2xl border border-outline-variant p-6 space-y-4 shadow-soft">
-              <div className="flex items-center justify-between border-b border-outline-variant pb-3">
+              <div className="flex items-center justify-between pb-1">
                 <span className="text-xs uppercase tracking-wider font-bold text-on-surface-variant">
                   Selected Service Details
                 </span>
@@ -2893,7 +2889,7 @@ export default function BookingPage() {
                 )}
               </div>
 
-              <div className="pt-2 border-t border-outline-variant/60 flex items-center justify-between">
+              <div className="pt-2 flex items-center justify-between">
                 <span className="text-xs font-bold text-on-surface-variant">Estimated Total:</span>
                 <span className="text-2xl font-extrabold text-primary">
                   {formatEstimateLabel(getPriceKobo())}
@@ -3107,7 +3103,7 @@ export default function BookingPage() {
               </div>
 
               {/* Progress Notice */}
-              <div className="mt-6 pt-4 border-t border-outline-variant text-center space-y-2">
+              <div className="mt-6 pt-2 text-center space-y-2">
                 <p className="text-xs text-on-surface-variant">
                   Pet selected: <strong>{pets.find((p) => p.id === selectedPet)?.name || 'None'}</strong>. Proceed to pick appointment or stay dates.
                 </p>
@@ -3141,7 +3137,7 @@ export default function BookingPage() {
         {step === 5 && service && (
           <div className="max-w-3xl mx-auto space-y-6 animate-fadeIn">
             {/* Context Summary Header */}
-            <div className="flex items-center justify-between border-b border-outline-variant pb-4">
+            <div className="flex items-center justify-between pb-2">
               <button
                 type="button"
                 onClick={() => setStep(4)}
@@ -3354,7 +3350,7 @@ export default function BookingPage() {
                               </p>
                             </div>
 
-                            <div className="mt-3 pt-2 border-t border-outline-variant/50 flex items-center justify-between">
+                            <div className="mt-3 pt-2 flex items-center justify-between">
                               <span className="text-[11px] text-on-surface-variant font-medium">
                                 {isAvailable ? '2 places / slot' : 'No places left'}
                               </span>
@@ -3380,7 +3376,7 @@ export default function BookingPage() {
                         <span className="text-on-surface-variant">Grooming Fee ({priceResult.sizeTier ? `${priceResult.sizeTier} dog` : 'Cat'})</span>
                         <span className="font-bold text-on-surface">{priceResult.formattedUnitPrice}</span>
                       </div>
-                      <div className="pt-2 border-t border-outline-variant flex items-center justify-between">
+                      <div className="pt-2 flex items-center justify-between">
                         <span className="type-label-large font-bold text-on-surface">Estimated Total:</span>
                         <span className="type-headline-large font-extrabold text-primary">
                           {priceResult.formattedTotal}
@@ -3406,7 +3402,7 @@ export default function BookingPage() {
                   )}
 
                   {/* Actions */}
-                  <div className="pt-4 border-t border-outline-variant flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <button
                       type="button"
                       onClick={() => setStep(4)}
@@ -3608,7 +3604,7 @@ export default function BookingPage() {
                         </span>
                         <span className="font-bold text-on-surface">{priceResult.formattedTotal}</span>
                       </div>
-                      <div className="pt-2 border-t border-outline-variant flex items-center justify-between">
+                      <div className="pt-2 flex items-center justify-between">
                         <span className="type-label-large font-bold text-on-surface">Estimated Total:</span>
                         <span className="type-headline-large font-extrabold text-primary">
                           {priceResult.formattedTotal}
@@ -3633,7 +3629,7 @@ export default function BookingPage() {
                   )}
 
                   {/* Actions */}
-                  <div className="pt-4 border-t border-outline-variant flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <button
                       type="button"
                       onClick={() => setStep(4)}
@@ -3791,7 +3787,7 @@ export default function BookingPage() {
                         </span>
                         <span className="font-bold text-on-surface">{priceResult.formattedTotal}</span>
                       </div>
-                      <div className="pt-2 border-t border-outline-variant flex items-center justify-between">
+                      <div className="pt-2 flex items-center justify-between">
                         <span className="type-label-large font-bold text-on-surface">Estimated Total:</span>
                         <span className="type-headline-large font-extrabold text-primary">
                           {priceResult.formattedTotal}
@@ -3816,7 +3812,7 @@ export default function BookingPage() {
                   )}
 
                   {/* Actions */}
-                  <div className="pt-4 border-t border-outline-variant flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <button
                       type="button"
                       onClick={() => setStep(4)}
@@ -3858,7 +3854,7 @@ export default function BookingPage() {
         {step === 6 && reviewData && (
           <div className="max-w-3xl mx-auto space-y-6 animate-fadeIn">
             {/* Context Navigation Header */}
-            <div className="flex items-center justify-between border-b border-outline-variant pb-4">
+            <div className="flex items-center justify-between pb-2">
               <button
                 type="button"
                 disabled={creatingBooking}
@@ -3890,7 +3886,7 @@ export default function BookingPage() {
 
             {/* 1. Pet & Service Summary Card */}
             <div className="bg-surface rounded-2xl border border-outline-variant p-6 space-y-4 shadow-soft">
-              <div className="flex items-center justify-between border-b border-outline-variant pb-3">
+              <div className="flex items-center justify-between pb-1">
                 <div className="flex items-center gap-2.5">
                   <span className="text-2xl" aria-hidden="true">
                     {reviewData.serviceType === 'GROOMING' ? '✂️' : reviewData.serviceType === 'DAYCARE' ? '🐾' : '🌙'}
@@ -3950,7 +3946,7 @@ export default function BookingPage() {
 
             {/* 2. Schedule Details Card (Service-Specific) */}
             <div className="bg-surface rounded-2xl border border-outline-variant p-6 space-y-4 shadow-soft">
-              <div className="flex items-center justify-between border-b border-outline-variant pb-3">
+              <div className="flex items-center justify-between pb-1">
                 <div>
                   <h2 className="type-title-medium font-bold text-on-surface">
                     Appointment &amp; Stay Schedule
@@ -4046,7 +4042,7 @@ export default function BookingPage() {
 
             {/* 3. Itemized Price Breakdown Card */}
             <div className="bg-surface rounded-2xl border border-outline-variant p-6 space-y-4 shadow-soft">
-              <div className="border-b border-outline-variant pb-3">
+              <div className="pb-1">
                 <h2 className="type-title-medium font-bold text-on-surface">
                   Itemized Price Breakdown
                 </h2>
@@ -4065,14 +4061,14 @@ export default function BookingPage() {
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between py-1 border-t border-outline-variant/60">
+                <div className="flex items-center justify-between py-1">
                   <span className="text-on-surface-variant font-medium">Subtotal</span>
                   <span className="type-body-medium font-bold text-on-surface">
                     {reviewData.pricing.formattedSubtotal}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between py-1 border-t border-outline-variant/60">
+                <div className="flex items-center justify-between py-1">
                   <span className="text-on-surface-variant font-medium flex items-center gap-1.5">
                     <span>Applicable Tax ({reviewData.pricing.taxRatePercent}%)</span>
                     <span className="text-[10px] text-on-surface-variant/70">(Lagos State Standard)</span>
@@ -4082,7 +4078,7 @@ export default function BookingPage() {
                   </span>
                 </div>
 
-                <div className="pt-3 border-t-2 border-outline-variant flex items-center justify-between">
+                <div className="pt-3 flex items-center justify-between bg-surface-container-low rounded-xl px-4 py-3">
                   <div>
                     <span className="type-label-large font-bold text-on-surface block">
                       Total Estimated Amount Payable
@@ -4100,7 +4096,7 @@ export default function BookingPage() {
 
             {/* 4. Booking Policy Information Card */}
             <div className="bg-surface rounded-2xl border border-outline-variant p-6 space-y-4 shadow-soft">
-              <div className="border-b border-outline-variant pb-3">
+              <div className="pb-1">
                 <h2 className="type-title-medium font-bold text-on-surface">
                   Booking Policies &amp; Terms
                 </h2>
@@ -4177,7 +4173,7 @@ export default function BookingPage() {
             )}
 
             {/* Actions & Navigation */}
-            <div className="pt-4 border-t border-outline-variant flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="flex items-center gap-3 w-full sm:w-auto">
                 <button
                   type="button"
@@ -4271,7 +4267,7 @@ export default function BookingPage() {
 
                 {/* Booking Receipt Details */}
                 <div className="bg-surface rounded-2xl border border-outline-variant p-6 space-y-4 shadow-soft">
-                  <div className="border-b border-outline-variant pb-3 flex items-center justify-between">
+                  <div className="pb-1 flex items-center justify-between">
                     <div>
                       <h2 className="type-title-medium font-bold text-on-surface">
                         Booking Summary
@@ -4319,7 +4315,7 @@ export default function BookingPage() {
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-outline-variant flex items-center justify-between">
+                  <div className="pt-3 flex items-center justify-between">
                     <div>
                       <span className="type-label-large font-bold text-on-surface block">
                         Total Amount Paid:
@@ -4475,7 +4471,7 @@ export default function BookingPage() {
 
                 {/* Persisted Booking Summary */}
                 <div className="bg-surface rounded-2xl border border-outline-variant p-6 space-y-4 shadow-soft">
-                  <div className="border-b border-outline-variant pb-3">
+                  <div className="pb-1">
                     <h2 className="type-title-medium font-bold text-on-surface">
                       Booking Summary
                     </h2>
@@ -4515,7 +4511,7 @@ export default function BookingPage() {
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-outline-variant flex items-center justify-between">
+                  <div className="pt-3 flex items-center justify-between">
                     <div>
                       <span className="type-label-large font-bold text-on-surface block">
                         Payable Amount:
@@ -4635,7 +4631,7 @@ export default function BookingPage() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-outline-variant py-6 bg-surface-container-lowest mt-12 text-center text-xs text-on-surface-variant">
+      <footer className="py-6 bg-surface-container-lowest mt-12 text-center text-xs text-on-surface-variant">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <p>© {new Date().getFullYear()} Good Pets Ltd. Victoria Island, Lagos. All rights reserved.</p>
         </div>

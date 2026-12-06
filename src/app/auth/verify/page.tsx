@@ -385,7 +385,7 @@ function VerifyEmailContent() {
         )}
 
         {/* Navigation Link to Sign In or Sign Up */}
-        <div className="pt-4 border-t border-outline-variant/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+        <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <Link
             href={signInHref}
             className="font-bold text-primary hover:underline"

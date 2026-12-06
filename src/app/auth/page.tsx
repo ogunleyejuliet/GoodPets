@@ -871,7 +871,7 @@ function AuthContent() {
               </button>
             </form>
 
-            <div className="pt-4 border-t border-outline-variant/60 text-center">
+            <div className="pt-4 text-center">
               <p className="type-body-medium text-xs text-on-surface-variant">
                 Don&apos;t have an account?{' '}
                 <Link
@@ -1248,7 +1248,7 @@ function AuthContent() {
               </div>
             </form>
 
-            <div className="pt-4 border-t border-outline-variant/60 text-center">
+            <div className="pt-4 text-center">
               <p className="type-body-medium text-xs text-on-surface-variant">
                 Already have an account?{' '}
                 <Link
@@ -1533,7 +1533,7 @@ function AuthContent() {
               </form>
             )}
 
-            <div className="pt-4 border-t border-outline-variant/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+            <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
               <Link
                 href={getModeHref('login')}
                 scroll={false}

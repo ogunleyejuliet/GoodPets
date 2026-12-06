@@ -58,7 +58,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
       {/* =========================================================================
           1. NAVIGATION
           ========================================================================= */}
-      <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-md border-b border-outline-variant transition-colors">
+      <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-md shadow-soft transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-20">
             {/* Brand Logo - Links to Home / */}
@@ -162,7 +162,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
 
         {/* Mobile Navigation Dropdown */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-outline-variant bg-surface px-4 pt-4 pb-6 space-y-4 shadow-medium animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="md:hidden bg-surface px-4 pt-4 pb-6 space-y-4 shadow-medium animate-in fade-in slide-in-from-top-2 duration-200">
             <nav className="flex flex-col space-y-3" aria-label="Mobile Navigation">
               <a
                 href="#services"
@@ -200,7 +200,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
                 Contact & Support
               </a>
             </nav>
-            <div className="pt-4 border-t border-outline-variant flex flex-col gap-3">
+            <div className="pt-4 flex flex-col gap-3">
               <Link
                 href="/auth?mode=login"
                 onClick={() => setMobileMenuOpen(false)}
@@ -275,7 +275,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
                 </div>
 
                 {/* Service indicator */}
-                <div className="mt-10 pt-6 border-t border-outline-variant flex flex-wrap items-center gap-y-2 gap-x-4 text-sm font-semibold text-on-surface-variant">
+                <div className="mt-10 pt-6 flex flex-wrap items-center gap-y-2 gap-x-4 text-sm font-semibold text-on-surface-variant">
                   <span className="text-on-surface font-bold">Services:</span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-primary" /> Grooming
@@ -329,7 +329,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
             3. CONSOLIDATED SERVICES & PRICING SECTION
             (Consolidates previous separate #services and #pricing sections)
             ========================================================================= */}
-        <section id="services" className="py-20 bg-background border-t border-outline-variant">
+        <section id="services" className="py-20 bg-background">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center max-w-3xl mx-auto mb-16">
               <span className="inline-block px-3.5 py-1 rounded-full bg-secondary-container text-on-secondary-container type-label-small uppercase tracking-wider mb-3">
@@ -381,7 +381,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
                     <p className="type-body-medium text-on-surface-variant leading-relaxed mb-6">
                       Bathing, trimming, coat care, ear cleaning, and nail clipping for dogs and cats of all sizes.
                     </p>
-                    <div className="border-t border-outline-variant pt-4 space-y-2.5">
+                    <div className="pt-4 space-y-2.5">
                       <div className="type-label-medium font-bold text-on-surface">Package Overview:</div>
                       <div className="flex items-center justify-between text-xs text-on-surface-variant">
                         <span>Basic Bath (Small Dog / Cat)</span>
@@ -467,7 +467,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
                     <p className="type-body-medium text-on-surface-variant leading-relaxed mb-6">
                       Supervised play, gentle socialisation, and regular exercise while you work or run errands in Lagos.
                     </p>
-                    <div className="border-t border-outline-variant pt-4 space-y-2.5">
+                    <div className="pt-4 space-y-2.5">
                       <div className="type-label-medium font-bold text-on-surface">What is included:</div>
                       <div className="flex items-center gap-2 text-xs text-on-surface-variant">
                         <span className="text-secondary font-bold">✓</span>
@@ -543,7 +543,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
                     <p className="type-body-medium text-on-surface-variant leading-relaxed mb-6">
                       Private, climate-controlled suites with 24/7 on-site attendant supervision when you are travelling.
                     </p>
-                    <div className="border-t border-outline-variant pt-4 space-y-2.5">
+                    <div className="pt-4 space-y-2.5">
                       <div className="type-label-medium font-bold text-on-surface">What is included:</div>
                       <div className="flex items-center gap-2 text-xs text-on-surface-variant">
                         <span className="text-tertiary font-bold">✓</span>
@@ -588,7 +588,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
         {/* =========================================================================
             4. STANDARDS & POLICIES
             ========================================================================= */}
-        <section id="standards" className="py-20 bg-surface-container-low border-t border-outline-variant">
+        <section id="standards" className="py-20 bg-surface-container-low">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center max-w-3xl mx-auto mb-16">
               <span className="inline-block px-3.5 py-1 rounded-full bg-primary-container text-on-primary-container type-label-small uppercase tracking-wider mb-3">
@@ -649,7 +649,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
         {/* =========================================================================
             5. HOW IT WORKS
             ========================================================================= */}
-        <section id="how-it-works" className="py-20 bg-background border-t border-outline-variant">
+        <section id="how-it-works" className="py-20 bg-background">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center max-w-2xl mx-auto mb-16">
               <span className="inline-block px-3.5 py-1 rounded-full bg-secondary-container text-on-secondary-container type-label-small uppercase tracking-wider mb-3">
@@ -722,7 +722,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
         {/* =========================================================================
             6. FAQS SECTION
             ========================================================================= */}
-        <section id="faqs" className="py-20 bg-surface-container-low border-t border-outline-variant">
+        <section id="faqs" className="py-20 bg-surface-container-low">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center max-w-2xl mx-auto mb-16">
               <span className="inline-block px-3.5 py-1 rounded-full bg-primary-container text-on-primary-container type-label-small uppercase tracking-wider mb-3">
@@ -778,7 +778,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
                     </span>
                   </button>
                   {faqOpen === index && (
-                    <div className="px-6 pb-6 type-body-medium text-on-surface-variant leading-relaxed border-t border-outline-variant pt-4">
+                    <div className="px-6 pb-6 type-body-medium text-on-surface-variant leading-relaxed pt-2">
                       {faq.a}
                     </div>
                   )}
@@ -792,9 +792,9 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
       {/* =========================================================================
           7. FOOTER
           ========================================================================= */}
-      <footer id="contact" className="bg-surface-container-highest border-t border-outline-variant pt-16 pb-12 text-on-surface">
+      <footer id="contact" className="bg-surface-container-highest pt-16 pb-12 text-on-surface">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-10 pb-12 border-b border-outline-variant">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-10 pb-12">
             <div className="md:col-span-1 space-y-4">
               <Link href="/" className="flex items-center gap-2 cursor-pointer" aria-label="Good Pets Home">
                 <Image
@@ -849,7 +849,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
               <div className="text-xs font-bold uppercase tracking-wider text-on-surface">Hours & Policies</div>
               <p className="text-xs text-on-surface-variant">Mon – Sat: 07:00 – 19:00</p>
               <p className="text-xs text-on-surface-variant">Boarding: 24/7 on-site attendant</p>
-              <p className="text-xs text-on-surface-variant pt-2 border-t border-outline-variant">
+              <p className="text-xs text-on-surface-variant pt-2">
                 Strict no-refunds policy. Reschedule inside window.
               </p>
             </div>
@@ -877,7 +877,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
       {assistantModalOpen && (
         <div className="fixed inset-0 z-50 bg-on-surface/40 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-surface border border-outline-variant rounded-3xl max-w-lg w-full p-6 shadow-hard animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-4 border-b border-outline-variant">
+            <div className="flex items-center justify-between pb-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-primary-container text-primary flex items-center justify-center font-bold">
                   🐾
@@ -903,7 +903,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
               </div>
             </div>
 
-            <div className="pt-4 border-t border-outline-variant flex items-center gap-3">
+            <div className="pt-4 flex items-center gap-3">
               <input
                 type="text"
                 placeholder="Ask about prices, vaccines, hours..."

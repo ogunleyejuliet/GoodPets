@@ -30,7 +30,13 @@ async function runStage3Tests() {
     }
   }
 
-  const { calculatePrice, formatNaira } = require('../src/lib/pricing');
+  const { calculatePrice, formatNaira, buildPriceCatalogMap } = require('../src/lib/pricing');
+
+  const testPriceItems = buildPriceCatalogMap([
+    { priceKey: 'DAYCARE', serviceType: 'DAYCARE', species: null, groomingPackage: null, sizeTier: null, amountKobo: 1200000, isActive: true },
+    { priceKey: 'BOARDING', serviceType: 'BOARDING', species: null, groomingPackage: null, sizeTier: null, amountKobo: 2500000, isActive: true },
+    { priceKey: 'GROOMING:DOG:MEDIUM:FULL', serviceType: 'GROOMING', species: 'DOG', groomingPackage: 'FULL', sizeTier: 'MEDIUM', amountKobo: 2700000, isActive: true },
+  ]);
 
   // 1. Pricing and 2% Tax Unit Tests
   test('Stage 3 Pricing: Dog Grooming Medium Full Groom (₦27,000) + 2% tax (₦540) = ₦27,540', () => {
@@ -40,6 +46,7 @@ async function runStage3Tests() {
       weightKg: 15.0,
       groomingPackage: 'FULL',
       includeTax: true,
+      priceItems: testPriceItems,
     });
     assert.strictEqual(res.unitPriceKobo, 2700000);
     assert.strictEqual(res.subtotalKobo, 2700000);
@@ -57,6 +64,7 @@ async function runStage3Tests() {
       species: 'DOG',
       quantity: 3,
       includeTax: true,
+      priceItems: testPriceItems,
     });
     assert.strictEqual(res.unitPriceKobo, 1200000);
     assert.strictEqual(res.quantity, 3);
@@ -75,6 +83,7 @@ async function runStage3Tests() {
       species: 'DOG',
       quantity: 7,
       includeTax: true,
+      priceItems: testPriceItems,
     });
     assert.strictEqual(res.unitPriceKobo, 2500000);
     assert.strictEqual(res.quantity, 7);

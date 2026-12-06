@@ -31,8 +31,24 @@ async function runTests() {
   }
 
   // 1. Dog size tier boundaries (BR-003 & PRD 17.3 Acceptance Criteria)
-  const { calculateDogSizeTier, calculatePrice, formatNaira } = require('../src/lib/pricing');
+  const { calculateDogSizeTier, calculatePrice, formatNaira, buildPriceCatalogMap } = require('../src/lib/pricing');
   const { getEarliestServiceDateLagos, countDaycareDays, countBoardingNights } = require('../src/lib/dates');
+
+  const testPriceItems = buildPriceCatalogMap([
+    { priceKey: 'DAYCARE', serviceType: 'DAYCARE', species: null, groomingPackage: null, sizeTier: null, amountKobo: 1200000, isActive: true },
+    { priceKey: 'BOARDING', serviceType: 'BOARDING', species: null, groomingPackage: null, sizeTier: null, amountKobo: 2500000, isActive: true },
+    { priceKey: 'GROOMING:DOG:SMALL:BASIC', serviceType: 'GROOMING', species: 'DOG', groomingPackage: 'BASIC', sizeTier: 'SMALL', amountKobo: 1200000, isActive: true },
+    { priceKey: 'GROOMING:DOG:SMALL:FULL', serviceType: 'GROOMING', species: 'DOG', groomingPackage: 'FULL', sizeTier: 'SMALL', amountKobo: 2000000, isActive: true },
+    { priceKey: 'GROOMING:DOG:SMALL:PREMIUM', serviceType: 'GROOMING', species: 'DOG', groomingPackage: 'PREMIUM', sizeTier: 'SMALL', amountKobo: 2500000, isActive: true },
+    { priceKey: 'GROOMING:DOG:MEDIUM:BASIC', serviceType: 'GROOMING', species: 'DOG', groomingPackage: 'BASIC', sizeTier: 'MEDIUM', amountKobo: 1600000, isActive: true },
+    { priceKey: 'GROOMING:DOG:MEDIUM:FULL', serviceType: 'GROOMING', species: 'DOG', groomingPackage: 'FULL', sizeTier: 'MEDIUM', amountKobo: 2700000, isActive: true },
+    { priceKey: 'GROOMING:DOG:MEDIUM:PREMIUM', serviceType: 'GROOMING', species: 'DOG', groomingPackage: 'PREMIUM', sizeTier: 'MEDIUM', amountKobo: 3300000, isActive: true },
+    { priceKey: 'GROOMING:DOG:LARGE:BASIC', serviceType: 'GROOMING', species: 'DOG', groomingPackage: 'BASIC', sizeTier: 'LARGE', amountKobo: 2200000, isActive: true },
+    { priceKey: 'GROOMING:DOG:LARGE:FULL', serviceType: 'GROOMING', species: 'DOG', groomingPackage: 'FULL', sizeTier: 'LARGE', amountKobo: 3500000, isActive: true },
+    { priceKey: 'GROOMING:DOG:LARGE:PREMIUM', serviceType: 'GROOMING', species: 'DOG', groomingPackage: 'PREMIUM', sizeTier: 'LARGE', amountKobo: 4200000, isActive: true },
+    { priceKey: 'GROOMING:CAT:BASIC', serviceType: 'GROOMING', species: 'CAT', groomingPackage: 'BASIC', sizeTier: null, amountKobo: 1500000, isActive: true },
+    { priceKey: 'GROOMING:CAT:FULL', serviceType: 'GROOMING', species: 'CAT', groomingPackage: 'FULL', sizeTier: null, amountKobo: 2200000, isActive: true },
+  ]);
 
   test('BR-003: 9.9 kg dog is Small', () => {
     assert.strictEqual(calculateDogSizeTier(9.9), 'SMALL');
@@ -60,6 +76,7 @@ async function runTests() {
       serviceType: 'DAYCARE',
       species: 'DOG',
       quantity: 3,
+      priceItems: testPriceItems,
     });
     assert.strictEqual(res.unitPriceKobo, 1200000);
     assert.strictEqual(res.quantity, 3);
@@ -73,6 +90,7 @@ async function runTests() {
       serviceType: 'BOARDING',
       species: 'DOG',
       quantity: 7,
+      priceItems: testPriceItems,
     });
     assert.strictEqual(res.unitPriceKobo, 2500000);
     assert.strictEqual(res.quantity, 7);
@@ -82,48 +100,48 @@ async function runTests() {
 
   // 4. Grooming Pricing Matrix (BR-002, PRD 8.4)
   test('Dog Grooming Small: Basic ₦12,000, Full ₦20,000, Premium ₦25,000', () => {
-    const basic = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 8.5, groomingPackage: 'BASIC' });
-    const full = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 8.5, groomingPackage: 'FULL' });
-    const premium = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 8.5, groomingPackage: 'PREMIUM' });
+    const basic = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 8.5, groomingPackage: 'BASIC', priceItems: testPriceItems });
+    const full = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 8.5, groomingPackage: 'FULL', priceItems: testPriceItems });
+    const premium = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 8.5, groomingPackage: 'PREMIUM', priceItems: testPriceItems });
     assert.strictEqual(basic.totalKobo, 1200000);
     assert.strictEqual(full.totalKobo, 2000000);
     assert.strictEqual(premium.totalKobo, 2500000);
   });
 
   test('Dog Grooming Medium: Basic ₦16,000, Full ₦27,000, Premium ₦33,000', () => {
-    const basic = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 15.0, groomingPackage: 'BASIC' });
-    const full = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 15.0, groomingPackage: 'FULL' });
-    const premium = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 15.0, groomingPackage: 'PREMIUM' });
+    const basic = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 15.0, groomingPackage: 'BASIC', priceItems: testPriceItems });
+    const full = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 15.0, groomingPackage: 'FULL', priceItems: testPriceItems });
+    const premium = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 15.0, groomingPackage: 'PREMIUM', priceItems: testPriceItems });
     assert.strictEqual(basic.totalKobo, 1600000);
     assert.strictEqual(full.totalKobo, 2700000);
     assert.strictEqual(premium.totalKobo, 3300000);
   });
 
   test('Dog Grooming Large: Basic ₦22,000, Full ₦35,000, Premium ₦42,000', () => {
-    const basic = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 30.0, groomingPackage: 'BASIC' });
-    const full = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 30.0, groomingPackage: 'FULL' });
-    const premium = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 30.0, groomingPackage: 'PREMIUM' });
+    const basic = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 30.0, groomingPackage: 'BASIC', priceItems: testPriceItems });
+    const full = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 30.0, groomingPackage: 'FULL', priceItems: testPriceItems });
+    const premium = calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: 30.0, groomingPackage: 'PREMIUM', priceItems: testPriceItems });
     assert.strictEqual(basic.totalKobo, 2200000);
     assert.strictEqual(full.totalKobo, 3500000);
     assert.strictEqual(premium.totalKobo, 4200000);
   });
 
   test('Cat Grooming: Basic ₦15,000, Full ₦22,000', () => {
-    const basic = calculatePrice({ serviceType: 'GROOMING', species: 'CAT', groomingPackage: 'BASIC' });
-    const full = calculatePrice({ serviceType: 'GROOMING', species: 'CAT', groomingPackage: 'FULL' });
+    const basic = calculatePrice({ serviceType: 'GROOMING', species: 'CAT', groomingPackage: 'BASIC', priceItems: testPriceItems });
+    const full = calculatePrice({ serviceType: 'GROOMING', species: 'CAT', groomingPackage: 'FULL', priceItems: testPriceItems });
     assert.strictEqual(basic.totalKobo, 1500000);
     assert.strictEqual(full.totalKobo, 2200000);
   });
 
   test('FR-009: Cat cannot select Premium Grooming package', () => {
     assert.throws(() => {
-      calculatePrice({ serviceType: 'GROOMING', species: 'CAT', groomingPackage: 'PREMIUM' });
+      calculatePrice({ serviceType: 'GROOMING', species: 'CAT', groomingPackage: 'PREMIUM', priceItems: testPriceItems });
     }, /not available for cats/);
   });
 
   test('FR-005: Dog Grooming requires weight for tier calculation', () => {
     assert.throws(() => {
-      calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: null, groomingPackage: 'BASIC' });
+      calculatePrice({ serviceType: 'GROOMING', species: 'DOG', weightKg: null, groomingPackage: 'BASIC', priceItems: testPriceItems });
     }, /weight is required/);
   });
 
