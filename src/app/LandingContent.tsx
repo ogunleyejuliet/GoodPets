@@ -58,7 +58,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
       {/* =========================================================================
           1. NAVIGATION
           ========================================================================= */}
-      <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-md shadow-soft transition-colors">
+      <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-md transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-20">
             {/* Brand Logo - Links to Home / */}
@@ -86,18 +86,6 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
                 Services & Pricing
               </a>
               <a
-                href="#standards"
-                className="type-label-large text-on-surface-variant hover:text-primary transition-colors py-2 cursor-pointer"
-              >
-                Standards
-              </a>
-              <a
-                href="#how-it-works"
-                className="type-label-large text-on-surface-variant hover:text-primary transition-colors py-2 cursor-pointer"
-              >
-                How It Works
-              </a>
-              <a
                 href="#faqs"
                 className="type-label-large text-on-surface-variant hover:text-primary transition-colors py-2 cursor-pointer"
               >
@@ -119,16 +107,10 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
               >
                 Sign In
               </Link>
-              <Link
-                href="/auth?mode=signup"
-                className="type-label-large text-on-surface hover:text-primary px-4 py-2.5 rounded-full border border-outline-variant hover:border-outline transition-colors cursor-pointer"
-              >
-                Create Account
-              </Link>
               {/* Primary CTA using primary semantic colour role */}
               <Link
                 href="/book"
-                className="type-label-large inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-95 px-6 py-2.5 rounded-full shadow-soft hover:shadow-medium transition-all cursor-pointer"
+                className="type-label-large inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 hover:scale-105 active:scale-95 px-6 py-2.5 rounded-full shadow-soft hover:shadow-medium transition-all duration-200 cursor-pointer"
               >
                 <span>Book a Service</span>
                 <svg className="w-4 h-4 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
@@ -172,20 +154,6 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
                 Services & Pricing
               </a>
               <a
-                href="#standards"
-                onClick={() => setMobileMenuOpen(false)}
-                className="type-label-large text-on-surface hover:text-primary px-3 py-2 rounded-lg hover:bg-surface-container transition-colors cursor-pointer"
-              >
-                Standards
-              </a>
-              <a
-                href="#how-it-works"
-                onClick={() => setMobileMenuOpen(false)}
-                className="type-label-large text-on-surface hover:text-primary px-3 py-2 rounded-lg hover:bg-surface-container transition-colors cursor-pointer"
-              >
-                How It Works
-              </a>
-              <a
                 href="#faqs"
                 onClick={() => setMobileMenuOpen(false)}
                 className="type-label-large text-on-surface hover:text-primary px-3 py-2 rounded-lg hover:bg-surface-container transition-colors cursor-pointer"
@@ -209,16 +177,9 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
                 Sign In
               </Link>
               <Link
-                href="/auth?mode=signup"
-                onClick={() => setMobileMenuOpen(false)}
-                className="type-label-large w-full text-center py-3 text-on-surface border border-outline-variant rounded-full hover:bg-surface-container-low transition-colors cursor-pointer"
-              >
-                Create Account
-              </Link>
-              <Link
                 href="/book"
                 onClick={() => setMobileMenuOpen(false)}
-                className="type-label-large w-full text-center py-3 bg-primary text-on-primary rounded-full shadow-soft hover:shadow-medium transition-all cursor-pointer"
+                className="type-label-large w-full text-center py-3 bg-primary text-on-primary rounded-full shadow-soft hover:shadow-medium hover:scale-[1.03] active:scale-[0.98] transition-all duration-200 cursor-pointer"
               >
                 Book a Service
               </Link>
@@ -236,12 +197,6 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
               {/* Left Column: Text Content (~58% desktop width) */}
               <div className="lg:col-span-7 flex flex-col items-start text-left">
-                {/* Eyebrow */}
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary-container text-on-primary-container type-label-small uppercase tracking-wider mb-6 shadow-soft">
-                  <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-                  <span>Premium Pet Care in Lagos</span>
-                </div>
-
                 {/* Headline: Responsive clamp + deliberate max width */}
                 <h1 className="type-display-medium sm:type-display-large font-extrabold max-w-[14ch] sm:max-w-md tracking-tight text-on-surface leading-[1.18] text-balance">
                   Your Pet’s <span className="text-primary">Favourite</span> Place.
@@ -257,7 +212,7 @@ export default function LandingContent({ initialPricingCatalog }: LandingContent
                   {/* Primary CTA using primary semantic colour role and rem padding */}
                   <Link
                     href="/book"
-                    className="type-label-large inline-flex items-center justify-center gap-3 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-8 py-3.5 rounded-full shadow-soft hover:shadow-medium transition-all text-center cursor-pointer"
+                    className="type-label-large inline-flex items-center justify-center gap-3 bg-primary text-on-primary hover:brightness-105 hover:scale-105 active:scale-[0.98] px-8 py-3.5 rounded-full shadow-soft hover:shadow-medium transition-all duration-200 text-center cursor-pointer"
                   >
                     <span>Book a Service</span>
                     <svg className="w-5 h-5 fill-none stroke-current stroke-2" viewBox="0 0 24 24">

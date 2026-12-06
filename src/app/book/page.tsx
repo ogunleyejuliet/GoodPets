@@ -1449,7 +1449,7 @@ export default function BookingPage() {
   return (
     <div className="min-h-screen bg-background text-on-background flex flex-col font-sans selection:bg-primary-container selection:text-on-primary-container">
       {/* Header */}
-      <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-md shadow-soft transition-colors">
+      <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-md transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-20">
             {/* Brand Logo */}
