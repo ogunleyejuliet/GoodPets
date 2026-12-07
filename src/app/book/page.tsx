@@ -4407,9 +4407,17 @@ export default function BookingPage() {
 
                 {/* Actions */}
                 <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-4">
+                  {createdBooking?.reference && (
+                    <Link
+                      href={`/dashboard/bookings/${encodeURIComponent(createdBooking.reference)}`}
+                      className="w-full sm:w-auto px-6 py-3 rounded-full border border-primary text-xs font-bold text-primary hover:bg-primary-container/30 transition-colors text-center"
+                    >
+                      View Booking Details
+                    </Link>
+                  )}
                   <Link
                     href="/dashboard"
-                    className="w-full sm:w-auto px-6 py-3 rounded-full border border-primary text-xs font-bold text-primary hover:bg-primary-container/30 transition-colors text-center"
+                    className="w-full sm:w-auto px-6 py-3 rounded-full border border-outline hover:border-primary text-xs font-bold text-on-surface hover:text-primary transition-colors text-center"
                   >
                     Go to My Dashboard
                   </Link>
@@ -4479,8 +4487,14 @@ export default function BookingPage() {
 
                 <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-4">
                   <Link
-                    href="/dashboard"
+                    href={`/dashboard/bookings/${encodeURIComponent(createdBooking.reference)}`}
                     className="w-full sm:w-auto px-6 py-3 rounded-full border border-primary text-xs font-bold text-primary hover:bg-primary-container/30 transition-colors text-center"
+                  >
+                    View Booking Details
+                  </Link>
+                  <Link
+                    href="/dashboard"
+                    className="w-full sm:w-auto px-6 py-3 rounded-full border border-outline hover:border-primary text-xs font-bold text-on-surface hover:text-primary transition-colors text-center"
                   >
                     Go to My Dashboard
                   </Link>

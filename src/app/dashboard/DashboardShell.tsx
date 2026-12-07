@@ -20,7 +20,6 @@ interface FutureNavItem {
 }
 
 const PLANNED_SECTIONS: FutureNavItem[] = [
-  { label: 'My Bookings', phaseHint: 'Coming soon' },
   { label: 'Support', phaseHint: 'Coming soon' },
   { label: 'Account & Security', phaseHint: 'Coming soon' },
 ];
@@ -147,6 +146,7 @@ export default function DashboardShell({
   const isOverviewActive = pathname === '/dashboard';
   const isProfileActive = pathname.startsWith('/dashboard/profile');
   const isPetsActive = pathname.startsWith('/dashboard/pets');
+  const isBookingsActive = pathname.startsWith('/dashboard/bookings');
 
   // Keep local session mirror aligned for existing UI flows without trusting it as auth
   useEffect(() => {
@@ -411,6 +411,25 @@ export default function DashboardShell({
                 </span>
               </Link>
 
+              <Link
+                href="/dashboard/bookings"
+                aria-current={isBookingsActive ? 'page' : undefined}
+                onClick={() => setMobileMenuOpen(false)}
+                className={`flex items-center justify-between min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                  isBookingsActive
+                    ? 'bg-primary-container text-on-primary-container'
+                    : 'text-on-surface hover:bg-surface-container'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <svg className="w-4 h-4 stroke-current stroke-2 fill-none shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="17" rx="2" />
+                    <path strokeLinecap="round" d="M8 2v4M16 2v4M3 10h18" />
+                  </svg>
+                  <span>My Bookings</span>
+                </span>
+              </Link>
+
               <div className="pt-3 mt-1 space-y-0.5">
                 <div className="px-3.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant opacity-70">
                   Upcoming Features
@@ -570,6 +589,27 @@ export default function DashboardShell({
                     <span>My Pets</span>
                   </span>
                   {isPetsActive && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" aria-hidden="true" />
+                  )}
+                </Link>
+
+                <Link
+                  href="/dashboard/bookings"
+                  aria-current={isBookingsActive ? 'page' : undefined}
+                  className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                    isBookingsActive
+                      ? 'bg-primary-container text-on-primary-container shadow-soft'
+                      : 'text-on-surface hover:bg-surface-container-low'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <svg className="w-4 h-4 stroke-current stroke-2 fill-none shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="3" y="4" width="18" height="17" rx="2" />
+                      <path strokeLinecap="round" d="M8 2v4M16 2v4M3 10h18" />
+                    </svg>
+                    <span>My Bookings</span>
+                  </span>
+                  {isBookingsActive && (
                     <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" aria-hidden="true" />
                   )}
                 </Link>

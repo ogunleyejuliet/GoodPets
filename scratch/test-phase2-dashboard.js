@@ -664,8 +664,8 @@ async function run() {
     assert.ok(signOutBlock.includes('if (!res.ok || !data?.success)'));
     assert.ok(signOutBlock.indexOf('setSignOutError') < signOutBlock.indexOf('sessionStorage.removeItem(AUTH_STORAGE_KEY)'));
     // Unimplemented nav entries must not be Next Links to 404 routes
-    assert.ok(!shellSrc.includes('href="/dashboard/bookings"'));
     assert.ok(!shellSrc.includes('href="/dashboard/support"'));
+    assert.ok(!shellSrc.includes('href="/dashboard/security"'));
   });
 
   test('6.3 Landing navbar displays Sign In (without Dashboard link) and /book links back to /dashboard', () => {

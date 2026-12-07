@@ -231,9 +231,10 @@ export default async function DashboardOverviewPage() {
 
           <div className="space-y-3">
             {overview.needsAttentionBookings.map((booking) => (
-              <div
+              <Link
                 key={booking.id}
-                className="bg-surface rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-soft"
+                href={`/dashboard/bookings/${encodeURIComponent(booking.reference)}`}
+                className="bg-surface rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-soft hover:bg-surface-container-low transition-colors"
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -260,8 +261,11 @@ export default async function DashboardOverviewPage() {
                       Payment: {booking.latestPayment.status}
                     </div>
                   )}
+                  <div className="text-[11px] font-semibold text-primary mt-0.5">
+                    View Details →
+                  </div>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         </section>
@@ -285,9 +289,10 @@ export default async function DashboardOverviewPage() {
 
           <div className="space-y-3">
             {overview.pendingPaymentBookings.map((booking) => (
-              <div
+              <Link
                 key={booking.id}
-                className="bg-surface-container-low rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+                href={`/dashboard/bookings/${encodeURIComponent(booking.reference)}`}
+                className="bg-surface-container-low rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 hover:bg-surface-container transition-colors"
               >
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -328,8 +333,11 @@ export default async function DashboardOverviewPage() {
                         }`
                       : 'Payment not yet initiated'}
                   </div>
+                  <div className="text-[11px] font-semibold text-primary mt-0.5">
+                    View Details →
+                  </div>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         </section>
@@ -348,12 +356,20 @@ export default async function DashboardOverviewPage() {
                 Confirmed reservations scheduled for today ({overview.todayLagos}) or later in Lagos time.
               </p>
             </div>
-            <Link
-              href="/book"
-              className="type-label-medium text-primary hover:bg-primary-container hover:text-on-primary-container px-3 py-1.5 rounded-full transition-colors shrink-0"
-            >
-              + New Booking
-            </Link>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Link
+                href="/dashboard/bookings"
+                className="type-label-medium text-on-surface bg-surface-container-low hover:bg-surface-container px-3 py-1.5 rounded-full transition-colors"
+              >
+                View All Bookings
+              </Link>
+              <Link
+                href="/book"
+                className="type-label-medium text-primary hover:bg-primary-container hover:text-on-primary-container px-3 py-1.5 rounded-full transition-colors"
+              >
+                + New Booking
+              </Link>
+            </div>
           </div>
 
           {overview.upcomingConfirmedBookings.length === 0 ? (
@@ -380,8 +396,9 @@ export default async function DashboardOverviewPage() {
           ) : (
             <div className="space-y-3">
               {overview.upcomingConfirmedBookings.map((booking) => (
-                <div
+                <Link
                   key={booking.id}
+                  href={`/dashboard/bookings/${encodeURIComponent(booking.reference)}`}
                   className="bg-surface-container-low rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 transition-colors hover:bg-surface-container"
                 >
                   <div className="space-y-1.5 min-w-0">
@@ -409,8 +426,11 @@ export default async function DashboardOverviewPage() {
                     <div className="text-[11px] text-on-surface-variant">
                       Paid in full (NGN)
                     </div>
+                    <div className="text-[11px] font-semibold text-primary mt-0.5">
+                      View Details →
+                    </div>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           )}
