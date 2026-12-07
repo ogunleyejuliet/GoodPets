@@ -24,8 +24,8 @@ export default async function DashboardBookingDetailPage({
   const booking = await getCustomerBookingDetail(user.id, params.id);
   if (!booking) {
     return (
-      <div className="bg-surface rounded-2xl p-8 text-center shadow-soft space-y-4">
-        <span className="inline-flex items-center justify-center px-3 py-1 rounded-full bg-surface-container text-xs font-mono font-bold text-on-surface-variant">
+      <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-8 text-center shadow-soft space-y-4">
+        <span className="inline-flex items-center justify-center px-3 py-1 rounded-full bg-surface-container border border-outline-variant text-xs font-mono font-bold text-on-surface-variant">
           404
         </span>
         <h1 className="type-headline-small font-bold text-on-surface">

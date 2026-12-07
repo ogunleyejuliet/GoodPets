@@ -382,7 +382,7 @@ export default function BookingPage() {
     } catch {
       return { user: null, accountChanged: false, sessionLost: false };
     }
-  }, [resetUserScopedBookingState]);
+  }, [resetUserScopedBookingState, showToast]);
 
   // Keep stepRef synchronized with latest step
   useEffect(() => {

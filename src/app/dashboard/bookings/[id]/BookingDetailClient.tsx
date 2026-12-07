@@ -214,7 +214,7 @@ export default function BookingDetailClient({
           type="button"
           disabled={refreshing}
           onClick={() => void handleRefresh()}
-          className="type-label-medium px-4 py-2 rounded-full bg-surface text-on-surface shadow-soft hover:bg-surface-container transition-colors cursor-pointer disabled:opacity-50"
+          className="type-label-medium px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface shadow-soft hover:bg-background transition-colors cursor-pointer disabled:opacity-50"
         >
           {refreshing ? 'Refreshing...' : 'Refresh Status'}
         </button>
@@ -223,14 +223,14 @@ export default function BookingDetailClient({
       {refreshError && (
         <div
           role="alert"
-          className="rounded-2xl bg-error-container p-4 text-xs font-semibold text-on-error-container shadow-soft"
+          className="rounded-2xl bg-error-container border border-outline-variant p-4 text-xs font-semibold text-on-error-container shadow-soft"
         >
           {refreshError}
         </div>
       )}
 
       {/* A. Booking Header */}
-      <section className="bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
+      <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="space-y-2 min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -270,7 +270,7 @@ export default function BookingDetailClient({
         </div>
 
         {booking.status === 'EXPIRED' && (
-          <div className="rounded-xl bg-surface-container-low p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="rounded-xl bg-background border border-outline-variant p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <span className="text-on-surface-variant">
               This booking&apos;s capacity hold expired before verified payment, so payment is no longer open for this reference.
             </span>
@@ -284,20 +284,25 @@ export default function BookingDetailClient({
         )}
       </section>
 
-      {/* F. Eligible Pending Payment Action */}
+      {/* F. Eligible Pending Payment Action (Restrained White Bordered Notice Card) */}
       {isHoldCurrentlyActive && (
-        <section className="bg-secondary-container rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-outline-variant">
             <div className="space-y-1">
-              <h2 className="type-title-medium font-bold text-on-secondary-container">
-                Complete Pending Payment
-              </h2>
-              <p className="text-xs text-on-secondary-container opacity-90">
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-[11px] font-bold">
+                  Awaiting Payment
+                </span>
+                <h2 className="type-title-medium font-bold text-on-surface">
+                  Complete Pending Payment
+                </h2>
+              </div>
+              <p className="text-xs text-on-surface-variant">
                 Your capacity hold is active until{' '}
                 {booking.holdExpiresAt ? formatLagosDateTime(booking.holdExpiresAt) : 'soon'}. Choose a Paystack test-mode payment method to complete checkout.
               </p>
             </div>
-            <div className="bg-surface rounded-xl px-4 py-2.5 text-center shrink-0 shadow-soft">
+            <div className="bg-background border border-outline-variant rounded-xl px-4 py-2.5 text-center shrink-0">
               <span className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant block">
                 Hold Remaining
               </span>
@@ -311,14 +316,14 @@ export default function BookingDetailClient({
             <button
               type="button"
               onClick={() => setChannel('card')}
-              className={`rounded-xl p-3.5 text-left transition-all cursor-pointer ${
+              className={`rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
                 channel === 'card'
-                  ? 'bg-primary-container text-on-primary-container shadow-soft'
-                  : 'bg-surface text-on-surface hover:bg-surface-container-low'
+                  ? 'bg-background border-primary ring-1 ring-primary text-on-surface shadow-soft'
+                  : 'bg-surface-container-lowest border-outline-variant text-on-surface hover:bg-background'
               }`}
             >
               <span className="text-sm font-bold block">Card Payment</span>
-              <span className="text-xs opacity-80 block">
+              <span className="text-xs text-on-surface-variant block">
                 Visa, Mastercard, Verve (Paystack test mode)
               </span>
             </button>
@@ -326,14 +331,14 @@ export default function BookingDetailClient({
             <button
               type="button"
               onClick={() => setChannel('bank_transfer')}
-              className={`rounded-xl p-3.5 text-left transition-all cursor-pointer ${
+              className={`rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
                 channel === 'bank_transfer'
-                  ? 'bg-primary-container text-on-primary-container shadow-soft'
-                  : 'bg-surface text-on-surface hover:bg-surface-container-low'
+                  ? 'bg-background border-primary ring-1 ring-primary text-on-surface shadow-soft'
+                  : 'bg-surface-container-lowest border-outline-variant text-on-surface hover:bg-background'
               }`}
             >
               <span className="text-sm font-bold block">Bank Transfer</span>
-              <span className="text-xs opacity-80 block">
+              <span className="text-xs text-on-surface-variant block">
                 Simulated Nigerian bank transfer
               </span>
             </button>
@@ -342,7 +347,7 @@ export default function BookingDetailClient({
           {paymentError && (
             <div
               role="alert"
-              className="rounded-xl bg-error-container p-3.5 text-xs font-semibold text-on-error-container"
+              className="rounded-xl bg-error-container border border-outline-variant p-3.5 text-xs font-semibold text-on-error-container"
             >
               {paymentError}
             </div>
@@ -362,16 +367,16 @@ export default function BookingDetailClient({
       )}
 
       {booking.status === 'PENDING_PAYMENT' && !isHoldCurrentlyActive && (
-        <section className="bg-error-container rounded-2xl p-5 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1 text-xs text-on-error-container">
-            <p className="font-bold">Hold Window Elapsed</p>
-            <p>
+        <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1 text-xs">
+            <p className="font-bold text-error">Hold Window Elapsed</p>
+            <p className="text-on-surface-variant">
               The 10-minute capacity hold for this booking has elapsed, so payment initialization is disabled. Please refresh or start a new booking.
             </p>
           </div>
           <Link
             href="/book"
-            className="type-label-medium inline-flex items-center justify-center px-4 py-2 rounded-full bg-surface text-on-surface shadow-soft shrink-0"
+            className="type-label-medium inline-flex items-center justify-center px-4 py-2 rounded-full bg-background border border-outline-variant text-on-surface hover:bg-surface-container shrink-0"
           >
             Book New Dates
           </Link>
@@ -382,24 +387,24 @@ export default function BookingDetailClient({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <div className="xl:col-span-7 space-y-6">
           {/* B. Service and Schedule */}
-          <section className="bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
-            <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
+          <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
+            <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface pb-3 border-b border-outline-variant">
               Service &amp; Schedule
             </h2>
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="bg-surface-container-low rounded-xl p-3.5">
+              <div className="bg-background border border-outline-variant rounded-xl p-3.5">
                 <dt className="text-on-surface-variant font-medium">Service</dt>
                 <dd className="text-sm font-bold text-on-surface mt-0.5">{booking.serviceLabel}</dd>
               </div>
               {booking.groomingPackage && (
-                <div className="bg-surface-container-low rounded-xl p-3.5">
+                <div className="bg-background border border-outline-variant rounded-xl p-3.5">
                   <dt className="text-on-surface-variant font-medium">Grooming Package</dt>
                   <dd className="text-sm font-bold text-on-surface mt-0.5">
                     {booking.groomingPackage}
                   </dd>
                 </div>
               )}
-              <div className="bg-surface-container-low rounded-xl p-3.5">
+              <div className="bg-background border border-outline-variant rounded-xl p-3.5">
                 <dt className="text-on-surface-variant font-medium">Booking Dates (Africa/Lagos)</dt>
                 <dd className="text-sm font-bold text-on-surface mt-0.5">
                   {booking.startDate === booking.endDate
@@ -407,7 +412,7 @@ export default function BookingDetailClient({
                     : `${booking.startDate} to ${booking.endDate}`}
                 </dd>
               </div>
-              <div className="bg-surface-container-low rounded-xl p-3.5">
+              <div className="bg-background border border-outline-variant rounded-xl p-3.5">
                 <dt className="text-on-surface-variant font-medium">Schedule &amp; Slot</dt>
                 <dd className="text-sm font-bold text-on-surface mt-0.5">
                   {booking.slotCode
@@ -417,13 +422,13 @@ export default function BookingDetailClient({
                     : '8:00 PM check-in – 8:00 AM check-out'}
                 </dd>
               </div>
-              <div className="bg-surface-container-low rounded-xl p-3.5">
+              <div className="bg-background border border-outline-variant rounded-xl p-3.5">
                 <dt className="text-on-surface-variant font-medium">Quantity</dt>
                 <dd className="text-sm font-bold text-on-surface mt-0.5">
                   {booking.quantity} {quantityUnitLabel}
                 </dd>
               </div>
-              <div className="bg-surface-container-low rounded-xl p-3.5">
+              <div className="bg-background border border-outline-variant rounded-xl p-3.5">
                 <dt className="text-on-surface-variant font-medium">Location</dt>
                 <dd className="text-sm font-bold text-on-surface mt-0.5">
                   Victoria Island, Lagos
@@ -433,8 +438,8 @@ export default function BookingDetailClient({
           </section>
 
           {/* E. Payment Attempts */}
-          <section className="bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
-            <div className="space-y-1">
+          <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
+            <div className="space-y-1 pb-3 border-b border-outline-variant">
               <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
                 Payment Attempts ({booking.payments.length})
               </h2>
@@ -444,7 +449,7 @@ export default function BookingDetailClient({
             </div>
 
             {booking.payments.length === 0 ? (
-              <div className="bg-surface-container-low rounded-xl p-5 text-xs text-on-surface-variant">
+              <div className="bg-background border border-outline-variant rounded-xl p-5 text-xs text-on-surface-variant">
                 No payment attempts have been initiated for this booking yet.
               </div>
             ) : (
@@ -452,10 +457,10 @@ export default function BookingDetailClient({
                 {booking.payments.map((payment) => (
                   <div
                     key={payment.id}
-                    className={`rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                       payment.status === 'SUCCEEDED'
-                        ? 'bg-primary-container text-on-primary-container'
-                        : 'bg-surface-container-low text-on-surface'
+                        ? 'bg-background border-primary text-on-surface'
+                        : 'bg-background border-outline-variant text-on-surface'
                     }`}
                   >
                     <div className="space-y-1 min-w-0">
@@ -470,15 +475,15 @@ export default function BookingDetailClient({
                         >
                           {payment.statusLabel}
                         </span>
-                        <span className="px-2 py-0.5 rounded-full bg-surface text-on-surface-variant text-[11px] font-medium">
+                        <span className="px-2 py-0.5 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface-variant text-[11px] font-medium">
                           {formatChannelLabel(payment.channel)}
                         </span>
                       </div>
-                      <p className="text-xs opacity-90">
+                      <p className="text-xs text-on-surface-variant">
                         {payment.statusDescription}
                         {payment.gatewayResponse ? ` · ${payment.gatewayResponse}` : ''}
                       </p>
-                      <div className="text-[11px] opacity-80 flex flex-wrap gap-x-4 gap-y-0.5">
+                      <div className="text-[11px] text-on-surface-variant flex flex-wrap gap-x-4 gap-y-0.5">
                         <span>Initiated: {formatLagosDateTime(payment.initiatedAt)}</span>
                         {payment.paidAt && (
                           <span>Paid: {formatLagosDateTime(payment.paidAt)}</span>
@@ -487,10 +492,10 @@ export default function BookingDetailClient({
                     </div>
 
                     <div className="sm:text-right shrink-0">
-                      <div className="text-base font-bold tabular-nums">
+                      <div className={`text-base font-bold tabular-nums ${payment.status === 'SUCCEEDED' ? 'text-success' : 'text-on-surface'}`}>
                         {payment.formattedAmount}
                       </div>
-                      <div className="text-[11px] opacity-80">{payment.currency}</div>
+                      <div className="text-[11px] text-on-surface-variant">{payment.currency}</div>
                     </div>
                   </div>
                 ))}
@@ -502,8 +507,8 @@ export default function BookingDetailClient({
         {/* Right Supporting Rail: Pet Snapshot & Price Breakdown */}
         <div className="xl:col-span-5 space-y-6">
           {/* C. Pet Information (Historical Snapshot) */}
-          <section className="bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
-            <div className="space-y-1">
+          <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
+            <div className="space-y-1 pb-3 border-b border-outline-variant">
               <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
                 Pet Information (Booking Snapshot)
               </h2>
@@ -512,18 +517,18 @@ export default function BookingDetailClient({
               </p>
             </div>
 
-            <dl className="space-y-2 text-xs">
-              <div className="bg-surface-container-low rounded-xl px-4 py-3 flex items-center justify-between gap-4">
+            <dl className="divide-y divide-outline-variant text-xs">
+              <div className="py-2.5 flex items-center justify-between gap-4">
                 <dt className="text-on-surface-variant font-medium">Pet Name</dt>
                 <dd className="font-bold text-on-surface text-right">{booking.petNameSnapshot}</dd>
               </div>
-              <div className="bg-surface-container-low rounded-xl px-4 py-3 flex items-center justify-between gap-4">
+              <div className="py-2.5 flex items-center justify-between gap-4">
                 <dt className="text-on-surface-variant font-medium">Species</dt>
                 <dd className="font-semibold text-on-surface text-right">
                   {booking.petSpeciesSnapshot === 'CAT' ? 'Cat' : 'Dog'}
                 </dd>
               </div>
-              <div className="bg-surface-container-low rounded-xl px-4 py-3 flex items-center justify-between gap-4">
+              <div className="py-2.5 flex items-center justify-between gap-4">
                 <dt className="text-on-surface-variant font-medium">Recorded Weight</dt>
                 <dd className="font-semibold text-on-surface text-right">
                   {booking.petWeightKgSnapshot !== null
@@ -531,7 +536,7 @@ export default function BookingDetailClient({
                     : 'Not recorded'}
                 </dd>
               </div>
-              <div className="bg-surface-container-low rounded-xl px-4 py-3 flex items-center justify-between gap-4">
+              <div className="py-2.5 flex items-center justify-between gap-4">
                 <dt className="text-on-surface-variant font-medium">Recorded Size Tier</dt>
                 <dd className="font-semibold text-on-surface text-right">
                   {booking.sizeTierSnapshot || 'Not applicable'}
@@ -541,33 +546,33 @@ export default function BookingDetailClient({
           </section>
 
           {/* D. Price Breakdown */}
-          <section className="bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
-            <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
+          <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
+            <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface pb-3 border-b border-outline-variant">
               Price Breakdown
             </h2>
 
-            <dl className="space-y-2 text-xs">
-              <div className="bg-surface-container-low rounded-xl px-4 py-3 flex items-center justify-between gap-4">
+            <dl className="divide-y divide-outline-variant text-xs">
+              <div className="py-2.5 flex items-center justify-between gap-4">
                 <dt className="text-on-surface-variant font-medium">Unit Price</dt>
                 <dd className="font-semibold text-on-surface tabular-nums">
                   {booking.formattedUnitPrice}
                 </dd>
               </div>
-              <div className="bg-surface-container-low rounded-xl px-4 py-3 flex items-center justify-between gap-4">
+              <div className="py-2.5 flex items-center justify-between gap-4">
                 <dt className="text-on-surface-variant font-medium">Quantity</dt>
                 <dd className="font-semibold text-on-surface tabular-nums">
                   × {booking.quantity} ({quantityUnitLabel})
                 </dd>
               </div>
-              <div className="bg-surface-container-low rounded-xl px-4 py-3 flex items-center justify-between gap-4">
+              <div className="py-2.5 flex items-center justify-between gap-4">
                 <dt className="text-on-surface-variant font-medium">Currency</dt>
                 <dd className="font-semibold text-on-surface">{booking.currency}</dd>
               </div>
-              <div className="bg-primary-container rounded-xl px-4 py-3.5 flex items-center justify-between gap-4 text-on-primary-container">
-                <dt className="font-bold text-sm">Total</dt>
-                <dd className="font-bold text-lg tabular-nums">{booking.formattedTotal}</dd>
-              </div>
             </dl>
+            <div className="bg-background border border-outline-variant rounded-xl px-4 py-3.5 flex items-center justify-between gap-4">
+              <span className="font-bold text-sm text-on-surface">Total</span>
+              <span className="font-bold text-xl text-primary tabular-nums">{booking.formattedTotal}</span>
+            </div>
             <p className="text-[11px] text-on-surface-variant">
               Calculated from active Good Pets pricing ({booking.formattedUnitPrice} × {booking.quantity} = {booking.formattedTotal}). No additional tax or fee applies.
             </p>

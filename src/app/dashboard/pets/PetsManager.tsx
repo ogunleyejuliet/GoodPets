@@ -290,7 +290,7 @@ export default function PetsManager({
           {returnUrl && (
             <Link
               href={returnUrl}
-              className="type-label-large inline-flex items-center justify-center px-5 py-2.5 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high transition-colors"
+              className="type-label-large inline-flex items-center justify-center px-5 py-2.5 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-background transition-colors"
             >
               ← Return to Booking
             </Link>
@@ -307,27 +307,11 @@ export default function PetsManager({
         </div>
       </section>
 
-      {/* Vaccination Reminders (Informational only — no document uploads or checkboxes per BR-007) */}
-      <section className="bg-surface rounded-2xl p-5 shadow-soft grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-surface-container-low rounded-xl p-4 space-y-1">
-          <p className="text-xs font-bold text-on-surface">🐕 Dog Vaccination Reminder (DHPP)</p>
-          <p className="text-xs text-on-surface-variant leading-relaxed">
-            {DOG_VACCINATION_REMINDER}
-          </p>
-        </div>
-        <div className="bg-surface-container-low rounded-xl p-4 space-y-1">
-          <p className="text-xs font-bold text-on-surface">🐱 Cat Vaccination Reminder (FVRCP)</p>
-          <p className="text-xs text-on-surface-variant leading-relaxed">
-            {CAT_VACCINATION_REMINDER}
-          </p>
-        </div>
-      </section>
-
       {/* Inline Error Alert */}
       {actionError && (
         <div
           role="alert"
-          className="rounded-2xl bg-error-container p-4 text-xs font-semibold text-on-error-container shadow-soft"
+          className="rounded-2xl bg-error-container border border-outline-variant p-4 text-xs font-semibold text-on-error-container shadow-soft"
         >
           {actionError}
         </div>
@@ -335,8 +319,8 @@ export default function PetsManager({
 
       {/* Add / Edit Pet Form */}
       {formMode !== 'closed' && (
-        <section className="bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-5">
-          <div className="flex items-center justify-between gap-3">
+        <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-5">
+          <div className="flex items-center justify-between gap-3 pb-3 border-b border-outline-variant">
             <div>
               <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
                 {formMode === 'add' ? 'Add a New Pet' : `Edit ${editingPet?.name || 'Pet'}`}
@@ -348,7 +332,7 @@ export default function PetsManager({
             <button
               type="button"
               onClick={closeForm}
-              className="type-label-medium px-3.5 py-2 rounded-full bg-surface-container-low text-on-surface-variant hover:bg-surface-container cursor-pointer"
+              className="type-label-medium px-3.5 py-2 rounded-full bg-background border border-outline-variant text-on-surface-variant hover:bg-surface-container cursor-pointer"
             >
               Cancel
             </button>
@@ -357,7 +341,7 @@ export default function PetsManager({
           {formError && (
             <div
               role="alert"
-              className="rounded-xl bg-error-container p-3.5 text-xs font-semibold text-on-error-container"
+              className="rounded-xl bg-error-container border border-outline-variant p-3.5 text-xs font-semibold text-on-error-container"
             >
               {formError}
             </div>
@@ -377,7 +361,7 @@ export default function PetsManager({
                   maxLength={50}
                   required
                   placeholder="e.g. Simba"
-                  className="w-full px-4 py-3 rounded-xl bg-surface-container-low text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
                 />
               </div>
 
@@ -390,7 +374,7 @@ export default function PetsManager({
                   value={species}
                   disabled={formMode === 'edit' && Boolean(editingPet?.hasBookings)}
                   onChange={(e) => setSpecies(e.target.value as 'DOG' | 'CAT')}
-                  className="w-full px-4 py-3 rounded-xl bg-surface-container-low text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   <option value="DOG">Dog</option>
                   <option value="CAT">Cat</option>
@@ -413,7 +397,7 @@ export default function PetsManager({
                   onChange={(e) => setBreed(e.target.value)}
                   maxLength={50}
                   placeholder="e.g. Golden Retriever"
-                  className="w-full px-4 py-3 rounded-xl bg-surface-container-low text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
                 />
               </div>
 
@@ -430,7 +414,7 @@ export default function PetsManager({
                   value={weightKg}
                   onChange={(e) => setWeightKg(e.target.value)}
                   placeholder="e.g. 18.5"
-                  className="w-full px-4 py-3 rounded-xl bg-surface-container-low text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
                 />
                 <p className="text-[11px] text-on-surface-variant">
                   {species === 'DOG' && previewDogTier
@@ -451,7 +435,7 @@ export default function PetsManager({
                 onChange={(e) => setCareNotes(e.target.value)}
                 maxLength={500}
                 placeholder="e.g. Sensitive skin, prefers gentle brushing"
-                className="w-full px-4 py-3 rounded-xl bg-surface-container-low text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
               />
             </div>
 
@@ -470,7 +454,7 @@ export default function PetsManager({
               <button
                 type="button"
                 onClick={closeForm}
-                className="type-label-large inline-flex items-center justify-center px-5 py-3 rounded-full bg-surface-container-low text-on-surface hover:bg-surface-container cursor-pointer"
+                className="type-label-large inline-flex items-center justify-center px-5 py-3 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-background cursor-pointer"
               >
                 Cancel
               </button>
@@ -480,18 +464,18 @@ export default function PetsManager({
       )}
 
       {loading ? (
-        <div className="bg-surface rounded-2xl p-6 shadow-soft space-y-3">
+        <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-6 shadow-soft space-y-3">
           <div className="h-5 w-36 rounded-lg bg-surface-container animate-pulse" />
-          <div className="h-20 w-full rounded-xl bg-surface-container-low animate-pulse" />
-          <div className="h-20 w-full rounded-xl bg-surface-container-low animate-pulse" />
+          <div className="h-20 w-full rounded-xl bg-background animate-pulse" />
+          <div className="h-20 w-full rounded-xl bg-background animate-pulse" />
         </div>
       ) : loadError ? (
-        <div className="bg-error-container rounded-2xl p-5 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-error-container border border-outline-variant rounded-2xl p-5 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-xs font-semibold text-on-error-container">{loadError}</p>
           <button
             type="button"
             onClick={() => void fetchPets()}
-            className="type-label-medium px-4 py-2 rounded-full bg-surface text-on-surface hover:bg-surface-container shrink-0 cursor-pointer"
+            className="type-label-medium px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-background shrink-0 cursor-pointer"
           >
             Retry
           </button>
@@ -499,8 +483,8 @@ export default function PetsManager({
       ) : (
         <>
           {/* Active Pets Section */}
-          <section className="bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-outline-variant">
               <div>
                 <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
                   Active Pets ({activePets.length})
@@ -513,7 +497,7 @@ export default function PetsManager({
                 <button
                   type="button"
                   onClick={openAddForm}
-                  className="type-label-medium text-primary hover:bg-primary-container hover:text-on-primary-container px-3 py-1.5 rounded-full transition-colors cursor-pointer"
+                  className="type-label-medium text-primary hover:underline px-3 py-1.5 rounded-full transition-colors cursor-pointer"
                 >
                   + Add Pet
                 </button>
@@ -521,7 +505,7 @@ export default function PetsManager({
             </div>
 
             {activePets.length === 0 ? (
-              <div className="bg-surface-container-low rounded-xl p-7 text-center space-y-3">
+              <div className="bg-background border border-outline-variant rounded-xl p-7 text-center space-y-3">
                 <p className="type-title-medium font-bold text-on-surface">No active pets yet</p>
                 <p className="type-body-small text-on-surface-variant max-w-md mx-auto">
                   Add your dog or cat profile to speed up booking and calculate grooming size tiers automatically.
@@ -546,11 +530,11 @@ export default function PetsManager({
                   return (
                     <div
                       key={pet.id}
-                      className="bg-surface-container-low rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      className="bg-background border border-outline-variant rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                     >
                       <div className="flex items-start gap-3.5 min-w-0">
                         <span
-                          className="w-11 h-11 rounded-xl bg-surface shadow-soft flex items-center justify-center text-xl shrink-0"
+                          className="w-11 h-11 rounded-xl bg-surface-container-lowest border border-outline-variant flex items-center justify-center text-xl shrink-0"
                           aria-hidden="true"
                         >
                           {pet.species === 'CAT' ? '🐱' : '🐕'}
@@ -559,7 +543,7 @@ export default function PetsManager({
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="text-sm font-bold text-on-surface">{pet.name}</h3>
                             {computedTier && (
-                              <span className="px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container text-[11px] font-bold">
+                              <span className="px-2.5 py-0.5 rounded-full bg-surface-container text-primary border border-outline-variant text-[11px] font-bold">
                                 {computedTier}
                               </span>
                             )}
@@ -586,7 +570,7 @@ export default function PetsManager({
                         <button
                           type="button"
                           onClick={() => openEditForm(pet)}
-                          className="type-label-medium px-4 py-2 rounded-full bg-surface text-on-surface hover:bg-primary-container hover:text-on-primary-container shadow-soft transition-colors cursor-pointer"
+                          className="type-label-medium px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:border-primary hover:text-primary transition-colors cursor-pointer"
                         >
                           {missingDogWeight ? 'Add Weight / Edit' : 'Edit'}
                         </button>
@@ -604,7 +588,7 @@ export default function PetsManager({
                             <button
                               type="button"
                               onClick={() => setConfirmArchiveId(null)}
-                              className="type-label-medium px-3 py-2 rounded-full bg-surface text-on-surface-variant cursor-pointer"
+                              className="type-label-medium px-3 py-2 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface-variant cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -613,7 +597,7 @@ export default function PetsManager({
                           <button
                             type="button"
                             onClick={() => setConfirmArchiveId(pet.id)}
-                            className="type-label-medium px-4 py-2 rounded-full bg-surface-container text-on-surface-variant hover:bg-error-container hover:text-on-error-container transition-colors cursor-pointer"
+                            className="type-label-medium px-4 py-2 rounded-full bg-surface-container border border-outline-variant text-on-surface-variant hover:bg-error-container hover:text-on-error-container transition-colors cursor-pointer"
                           >
                             Archive
                           </button>
@@ -627,8 +611,8 @@ export default function PetsManager({
           </section>
 
           {/* Archived Pets Section */}
-          <section className="bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
-            <div className="space-y-1">
+          <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
+            <div className="space-y-1 pb-3 border-b border-outline-variant">
               <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
                 Archived Pets ({archivedPets.length})
               </h2>
@@ -638,7 +622,7 @@ export default function PetsManager({
             </div>
 
             {archivedPets.length === 0 ? (
-              <div className="bg-surface-container-low rounded-xl p-5 text-xs text-on-surface-variant">
+              <div className="bg-background border border-outline-variant rounded-xl p-5 text-xs text-on-surface-variant">
                 No archived pets.
               </div>
             ) : (
@@ -646,11 +630,11 @@ export default function PetsManager({
                 {archivedPets.map((pet) => (
                   <div
                     key={pet.id}
-                    className="bg-surface-container-low rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+                    className="bg-background border border-outline-variant rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
                   >
-                    <div className="flex items-start gap-3 min-w-0 opacity-85">
+                    <div className="flex items-start gap-3 min-w-0">
                       <span
-                        className="w-10 h-10 rounded-xl bg-surface shadow-soft flex items-center justify-center text-lg shrink-0"
+                        className="w-10 h-10 rounded-xl bg-surface-container-lowest border border-outline-variant flex items-center justify-center text-lg shrink-0"
                         aria-hidden="true"
                       >
                         {pet.species === 'CAT' ? '🐱' : '🐕'}
@@ -674,7 +658,7 @@ export default function PetsManager({
                       type="button"
                       disabled={archivingId === pet.id}
                       onClick={() => void handleArchiveToggle(pet, 'unarchive')}
-                      className="type-label-medium px-4 py-2 rounded-full bg-surface text-primary hover:bg-primary-container hover:text-on-primary-container shadow-soft transition-colors shrink-0 cursor-pointer disabled:opacity-50"
+                      className="type-label-medium px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant text-primary hover:border-primary transition-colors shrink-0 cursor-pointer disabled:opacity-50"
                     >
                       {archivingId === pet.id ? 'Restoring...' : 'Unarchive'}
                     </button>
@@ -685,6 +669,27 @@ export default function PetsManager({
           </section>
         </>
       )}
+
+      {/* Compact Vaccination Reminders (Moved below main pet content; informational only per BR-007) */}
+      <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-4 sm:p-5 shadow-soft space-y-3">
+        <div className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+          Vaccination Notes (No Document Upload Needed)
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="bg-background border border-outline-variant rounded-xl p-3.5 space-y-1">
+            <p className="text-xs font-bold text-on-surface">🐕 Dog Vaccination Reminder (DHPP)</p>
+            <p className="text-xs text-on-surface-variant leading-relaxed">
+              {DOG_VACCINATION_REMINDER}
+            </p>
+          </div>
+          <div className="bg-background border border-outline-variant rounded-xl p-3.5 space-y-1">
+            <p className="text-xs font-bold text-on-surface">🐱 Cat Vaccination Reminder (FVRCP)</p>
+            <p className="text-xs text-on-surface-variant leading-relaxed">
+              {CAT_VACCINATION_REMINDER}
+            </p>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

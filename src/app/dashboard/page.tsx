@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
@@ -5,6 +6,28 @@ import { getCustomerDashboardOverview, CustomerBookingSummary } from '@/lib/dash
 import { GROOMING_SLOTS } from '@/lib/dates';
 
 export const dynamic = 'force-dynamic';
+
+function getLagosGreeting(): string {
+  try {
+    const hourStr = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Lagos',
+      hour: 'numeric',
+      hour12: false,
+    }).format(new Date());
+    const hour = Number.parseInt(hourStr, 10);
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  } catch {
+    return 'Hello';
+  }
+}
+
+function getServiceImageSrc(serviceType: CustomerBookingSummary['serviceType']): string {
+  if (serviceType === 'GROOMING') return '/images/service-grooming.jpg';
+  if (serviceType === 'DAYCARE') return '/images/service-daycare.jpg';
+  return '/images/service-boarding.jpg';
+}
 
 function formatServiceLabel(booking: CustomerBookingSummary): string {
   if (booking.serviceType === 'GROOMING') {
@@ -74,74 +97,71 @@ export default async function DashboardOverviewPage() {
   }
 
   const displayName = overview.profile.name || overview.profile.email.split('@')[0];
+  const firstName = displayName.trim().split(/\s+/)[0] || displayName;
+  const greeting = getLagosGreeting();
 
   return (
     <div className="space-y-6">
-      {/* Page Title & Welcome Header */}
-      <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-1">
+      {/* Greeting Header (Single Primary CTA) */}
+      <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-              Customer Overview
-            </span>
-            {overview.profile.customerId && (
-              <span className="sm:hidden inline-flex items-center px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container text-xs font-mono font-semibold">
-                ID #{overview.profile.customerId}
-              </span>
-            )}
-          </div>
           <h1 className="type-headline-small sm:type-headline-medium font-bold text-on-surface break-words">
-            Welcome back, {displayName}
+            {greeting}, {firstName}
           </h1>
           <p className="type-body-medium text-on-surface-variant max-w-2xl">
-            View your registered pets, upcoming reservations, and booking statuses in one place.
+            Welcome back, {displayName} — here&apos;s what&apos;s happening with your pets today ({overview.todayLagos}).
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-surface text-xs font-medium text-on-surface-variant shadow-soft">
-            <span className="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true" />
-            <span>Lagos · {overview.todayLagos}</span>
-          </span>
-          <Link
-            href="/book"
-            className="type-label-large sm:hidden inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-5 py-2.5 rounded-full shadow-soft transition-all"
-          >
-            <span>Book a Service</span>
-          </Link>
-        </div>
+        <Link
+          href="/book"
+          className="type-label-large inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-5 py-2.5 rounded-full shadow-soft hover:shadow-medium transition-all shrink-0"
+        >
+          <svg className="w-4 h-4 stroke-current stroke-2 fill-none shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="17" rx="2" />
+            <path strokeLinecap="round" d="M8 2v4M16 2v4M3 10h18" />
+          </svg>
+          <span>Book a Service</span>
+        </Link>
       </section>
 
-      {/* Summary Counts (Strictly derived from database records) */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4" aria-label="Overview Summary">
-        <div className="bg-surface rounded-2xl p-4 sm:p-5 shadow-soft flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-on-surface-variant">Customer ID</span>
+      {/* 3-Card Summary Row */}
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-4" aria-label="Overview Summary">
+        <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 shadow-soft flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
             <span
-              className="w-7 h-7 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center text-xs font-mono font-bold shrink-0"
+              className="w-11 h-11 rounded-full bg-background border border-outline-variant text-primary flex items-center justify-center shrink-0"
               aria-hidden="true"
             >
-              #
+              <svg className="w-5 h-5 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
+                <rect x="3" y="4" width="18" height="17" rx="2" />
+                <path strokeLinecap="round" d="M8 2v4M16 2v4M3 10h18" />
+              </svg>
             </span>
-          </div>
-          <div>
-            <span className="text-xl sm:text-2xl font-mono font-bold text-primary block tabular-nums">
-              {overview.profile.customerId ? `#${overview.profile.customerId}` : '—'}
-            </span>
-            <span className="text-[11px] text-on-surface-variant opacity-80 block mt-0.5">
-              Account reference
-            </span>
+            <div className="min-w-0">
+              <span className="text-2xl font-bold text-on-surface block tabular-nums leading-tight">
+                {overview.upcomingConfirmedBookings.length}
+              </span>
+              <span className="text-xs font-semibold text-on-surface-variant block">
+                Upcoming Bookings
+              </span>
+              <Link
+                href="/dashboard/bookings?tab=upcoming"
+                className="text-xs font-semibold text-primary hover:underline inline-block mt-1.5"
+              >
+                View Bookings →
+              </Link>
+            </div>
           </div>
         </div>
 
-        <div className="bg-surface rounded-2xl p-4 sm:p-5 shadow-soft flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-on-surface-variant">Registered Pets</span>
+        <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 shadow-soft flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
             <span
-              className="w-7 h-7 rounded-lg bg-surface-container text-on-surface-variant flex items-center justify-center shrink-0"
+              className="w-11 h-11 rounded-full bg-background border border-outline-variant text-primary flex items-center justify-center shrink-0"
               aria-hidden="true"
             >
-              <svg className="w-3.5 h-3.5 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
                 <circle cx="12" cy="14" r="4" />
                 <circle cx="6.5" cy="9.5" r="1.5" />
                 <circle cx="17.5" cy="9.5" r="1.5" />
@@ -149,100 +169,94 @@ export default async function DashboardOverviewPage() {
                 <circle cx="14" cy="6.5" r="1.5" />
               </svg>
             </span>
-          </div>
-          <div>
-            <span className="text-xl sm:text-2xl font-bold text-on-surface block tabular-nums">
-              {overview.petsCount}
-            </span>
-            <span className="text-[11px] text-on-surface-variant opacity-80 block mt-0.5">
-              {overview.petsCount === 1 ? 'Pet profile' : 'Pet profiles'}
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-2xl p-4 sm:p-5 shadow-soft flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-on-surface-variant">
-              Upcoming Confirmed
-            </span>
-            <span
-              className="w-7 h-7 rounded-lg bg-success-container text-on-success-container flex items-center justify-center shrink-0"
-              aria-hidden="true"
-            >
-              <svg className="w-3.5 h-3.5 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            </span>
-          </div>
-          <div>
-            <span
-              className={`text-xl sm:text-2xl font-bold block tabular-nums ${
-                overview.upcomingConfirmedBookings.length > 0 ? 'text-success' : 'text-on-surface'
-              }`}
-            >
-              {overview.upcomingConfirmedBookings.length}
-            </span>
-            <span className="text-[11px] text-on-surface-variant opacity-80 block mt-0.5">
-              Active scheduled visits
-            </span>
+            <div className="min-w-0">
+              <span className="text-2xl font-bold text-on-surface block tabular-nums leading-tight">
+                {overview.petsCount}
+              </span>
+              <span className="text-xs font-semibold text-on-surface-variant block">
+                Registered Pets
+              </span>
+              <Link
+                href="/dashboard/pets"
+                className="text-xs font-semibold text-primary hover:underline inline-block mt-1.5"
+              >
+                View My Pets →
+              </Link>
+            </div>
           </div>
         </div>
 
-        <div className="bg-surface rounded-2xl p-4 sm:p-5 shadow-soft flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-on-surface-variant">Total Bookings</span>
+        <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 shadow-soft flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
             <span
-              className="w-7 h-7 rounded-lg bg-surface-container text-on-surface-variant flex items-center justify-center shrink-0"
+              className="w-11 h-11 rounded-full bg-background border border-outline-variant text-primary flex items-center justify-center shrink-0"
               aria-hidden="true"
             >
-              <svg className="w-3.5 h-3.5 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
-                <rect x="3" y="4" width="18" height="17" rx="2" />
-                <path strokeLinecap="round" d="M8 2v4M16 2v4M3 10h18" />
+              <svg className="w-5 h-5 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
+                <circle cx="12" cy="8" r="4" />
+                <path strokeLinecap="round" d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" />
               </svg>
             </span>
-          </div>
-          <div>
-            <span className="text-xl sm:text-2xl font-bold text-on-surface block tabular-nums">
-              {overview.totalBookingsCount}
-            </span>
-            <span className="text-[11px] text-on-surface-variant opacity-80 block mt-0.5">
-              All-time visits
-            </span>
+            <div className="min-w-0">
+              <span className="text-2xl font-mono font-bold text-primary block tabular-nums leading-tight">
+                {overview.profile.customerId ? `#${overview.profile.customerId}` : '—'}
+              </span>
+              <span className="text-xs font-semibold text-on-surface-variant block">
+                Customer ID
+              </span>
+              <Link
+                href="/dashboard/profile"
+                className="text-xs font-semibold text-primary hover:underline inline-block mt-1.5"
+              >
+                Account Details →
+              </Link>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Priority Alerts: Needs Attention & Pending Payment */}
+      {/* Priority Notices (Restrained White Bordered Cards) */}
       {overview.needsAttentionBookings.length > 0 && (
-        <section className="bg-warning-container rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
+        <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <h2 className="type-title-medium sm:type-title-large font-bold text-on-warning-container">
-                Bookings Requiring Attention
-              </h2>
-              <p className="type-body-small text-on-warning-container opacity-90 max-w-3xl">
-                These bookings received payment after the capacity hold elapsed or require front desk manager follow-up. Our team at Victoria Island will contact you directly to coordinate available dates.
-              </p>
+            <div className="flex items-start gap-3 min-w-0">
+              <span
+                className="w-8 h-8 rounded-full bg-warning-container text-on-warning-container flex items-center justify-center font-bold text-xs shrink-0 mt-0.5"
+                aria-hidden="true"
+              >
+                !
+              </span>
+              <div className="space-y-1 min-w-0">
+                <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
+                  Bookings Requiring Attention
+                </h2>
+                <p className="type-body-small text-on-surface-variant max-w-3xl">
+                  These bookings received payment after the capacity hold elapsed or require front desk manager follow-up. Our team at Victoria Island will coordinate available dates.
+                </p>
+              </div>
             </div>
-            <span className="px-3 py-1 rounded-full bg-warning text-on-warning text-xs font-bold shrink-0">
+            <span className="px-3 py-1 rounded-full bg-warning-container text-on-warning-container text-xs font-bold shrink-0">
               {overview.needsAttentionBookings.length} Follow-Up
             </span>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {overview.needsAttentionBookings.map((booking) => (
               <Link
                 key={booking.id}
                 href={`/dashboard/bookings/${encodeURIComponent(booking.reference)}`}
-                className="bg-surface rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-soft hover:bg-surface-container-low transition-colors"
+                className="bg-background border border-outline-variant rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface-container transition-colors"
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono font-bold text-sm text-on-surface">
                       {booking.reference}
                     </span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container text-[11px] font-bold">
-                      NEEDS_ATTENTION
+                    <span
+                      data-status="NEEDS_ATTENTION"
+                      className="px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container text-[11px] font-bold"
+                    >
+                      Needs Attention
                     </span>
                   </div>
                   <div className="text-xs text-on-surface font-semibold">
@@ -261,7 +275,7 @@ export default async function DashboardOverviewPage() {
                       Payment: {booking.latestPayment.status}
                     </div>
                   )}
-                  <div className="text-[11px] font-semibold text-primary mt-0.5">
+                  <div className="text-xs font-semibold text-primary mt-0.5">
                     View Details →
                   </div>
                 </div>
@@ -272,35 +286,46 @@ export default async function DashboardOverviewPage() {
       )}
 
       {overview.pendingPaymentBookings.length > 0 && (
-        <section className="bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
+        <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
-                Pending Payment Bookings
-              </h2>
-              <p className="type-body-small text-on-surface-variant max-w-3xl">
-                Bookings awaiting verified payment confirmation. Holds last 10 minutes before unconfirmed capacity is released.
-              </p>
+            <div className="flex items-start gap-3 min-w-0">
+              <span
+                className="w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center font-bold text-xs shrink-0 mt-0.5"
+                aria-hidden="true"
+              >
+                ⏱
+              </span>
+              <div className="space-y-1 min-w-0">
+                <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
+                  Pending Payment Bookings
+                </h2>
+                <p className="type-body-small text-on-surface-variant max-w-3xl">
+                  Bookings awaiting verified payment confirmation. Holds last 10 minutes before unconfirmed capacity is released.
+                </p>
+              </div>
             </div>
             <span className="px-3 py-1 rounded-full bg-secondary-container text-on-secondary-container text-xs font-bold shrink-0">
               {overview.pendingPaymentBookings.length} Pending
             </span>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {overview.pendingPaymentBookings.map((booking) => (
               <Link
                 key={booking.id}
                 href={`/dashboard/bookings/${encodeURIComponent(booking.reference)}`}
-                className="bg-surface-container-low rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 hover:bg-surface-container transition-colors"
+                className="bg-background border border-outline-variant rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 hover:bg-surface-container transition-colors"
               >
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono font-bold text-sm text-on-surface">
                       {booking.reference}
                     </span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-[11px] font-bold">
-                      PENDING_PAYMENT
+                    <span
+                      data-status="PENDING_PAYMENT"
+                      className="px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-[11px] font-bold"
+                    >
+                      Pending Payment
                     </span>
                     {booking.holdExpiresAt && (
                       <span
@@ -322,20 +347,22 @@ export default async function DashboardOverviewPage() {
                     {formatScheduleText(booking)}
                   </div>
                 </div>
-                <div className="sm:text-right shrink-0">
-                  <div className="text-base font-bold text-primary tabular-nums">
-                    {booking.formattedTotal}
+                <div className="sm:text-right shrink-0 flex sm:flex-col items-center sm:items-end justify-between gap-2">
+                  <div>
+                    <div className="text-base font-bold text-on-surface tabular-nums">
+                      {booking.formattedTotal}
+                    </div>
+                    <div className="text-[11px] text-on-surface-variant">
+                      {booking.latestPayment
+                        ? `Payment status: ${booking.latestPayment.status}${
+                            booking.latestPayment.channel ? ` (${booking.latestPayment.channel})` : ''
+                          }`
+                        : 'Payment not yet initiated'}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-on-surface-variant">
-                    {booking.latestPayment
-                      ? `Payment status: ${booking.latestPayment.status}${
-                          booking.latestPayment.channel ? ` (${booking.latestPayment.channel})` : ''
-                        }`
-                      : 'Payment not yet initiated'}
-                  </div>
-                  <div className="text-[11px] font-semibold text-primary mt-0.5">
-                    View Details →
-                  </div>
+                  <span className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-secondary text-on-secondary text-xs font-bold">
+                    {booking.isHoldActive ? 'Complete Payment →' : 'View Details →'}
+                  </span>
                 </div>
               </Link>
             ))}
@@ -343,37 +370,30 @@ export default async function DashboardOverviewPage() {
         </section>
       )}
 
-      {/* Main Content Workspace: Upcoming Bookings + Profile & Pets */}
+      {/* Main Content Grid: Upcoming Confirmed Bookings + Pets & Account */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* Primary Column: Upcoming Confirmed Bookings */}
-        <section className="xl:col-span-7 bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1 min-w-0">
+        {/* Left Column: Upcoming Confirmed Bookings */}
+        <section className="xl:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-outline-variant">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <svg className="w-5 h-5 stroke-primary stroke-2 fill-none shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="17" rx="2" />
+                <path strokeLinecap="round" d="M8 2v4M16 2v4M3 10h18" />
+              </svg>
               <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
-                Upcoming Confirmed Bookings
+                Upcoming Booking
               </h2>
-              <p className="type-body-small text-on-surface-variant">
-                Confirmed reservations scheduled for today ({overview.todayLagos}) or later in Lagos time.
-              </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <Link
-                href="/dashboard/bookings"
-                className="type-label-medium text-on-surface bg-surface-container-low hover:bg-surface-container px-3 py-1.5 rounded-full transition-colors"
-              >
-                View All Bookings
-              </Link>
-              <Link
-                href="/book"
-                className="type-label-medium text-primary hover:bg-primary-container hover:text-on-primary-container px-3 py-1.5 rounded-full transition-colors"
-              >
-                + New Booking
-              </Link>
-            </div>
+            <Link
+              href="/dashboard/bookings"
+              className="type-label-medium text-primary hover:underline shrink-0"
+            >
+              View All Bookings →
+            </Link>
           </div>
 
           {overview.upcomingConfirmedBookings.length === 0 ? (
-            <div className="bg-surface-container-low rounded-xl p-7 sm:p-8 text-center space-y-3">
+            <div className="bg-background border border-outline-variant rounded-xl p-7 sm:p-8 text-center space-y-3">
               <p className="type-title-medium font-bold text-on-surface">
                 {overview.totalBookingsCount === 0
                   ? 'No bookings yet'
@@ -396,116 +416,92 @@ export default async function DashboardOverviewPage() {
           ) : (
             <div className="space-y-3">
               {overview.upcomingConfirmedBookings.map((booking) => (
-                <Link
+                <div
                   key={booking.id}
-                  href={`/dashboard/bookings/${encodeURIComponent(booking.reference)}`}
-                  className="bg-surface-container-low rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 transition-colors hover:bg-surface-container"
+                  className="bg-background border border-outline-variant rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                 >
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-bold text-sm text-on-surface">
-                        {booking.reference}
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container text-[11px] font-bold">
-                        CONFIRMED
-                      </span>
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <div className="w-16 h-16 rounded-xl overflow-hidden border border-outline-variant bg-surface-container shrink-0">
+                      <Image
+                        src={getServiceImageSrc(booking.serviceType)}
+                        alt={formatServiceLabel(booking)}
+                        width={64}
+                        height={64}
+                        className="w-full h-full object-cover"
+                      />
                     </div>
-                    <div className="text-xs font-semibold text-on-surface">
-                      {formatServiceLabel(booking)} · {booking.petNameSnapshot} (
-                      {booking.petSpeciesSnapshot === 'CAT' ? 'Cat' : 'Dog'}
-                      {booking.sizeTierSnapshot ? ` · ${booking.sizeTierSnapshot}` : ''})
-                    </div>
-                    <div className="text-xs text-on-surface-variant">
-                      {formatScheduleText(booking)}
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-bold text-sm text-on-surface">
+                          {booking.reference}
+                        </span>
+                        <span
+                          data-status="CONFIRMED"
+                          className="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container text-[11px] font-bold"
+                        >
+                          Confirmed
+                        </span>
+                      </div>
+                      <div className="text-sm font-bold text-on-surface">
+                        {formatServiceLabel(booking)} · {booking.petNameSnapshot} (
+                        {booking.petSpeciesSnapshot === 'CAT' ? 'Cat' : 'Dog'}
+                        {booking.sizeTierSnapshot ? ` · ${booking.sizeTierSnapshot}` : ''})
+                      </div>
+                      <div className="text-xs text-on-surface-variant">
+                        {formatScheduleText(booking)} · Victoria Island, Lagos
+                      </div>
                     </div>
                   </div>
-                  <div className="sm:text-right shrink-0">
-                    <div className="text-base font-bold text-primary tabular-nums">
-                      {booking.formattedTotal}
+
+                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-outline-variant">
+                    <div className="sm:text-right">
+                      <div className="text-base font-bold text-primary tabular-nums">
+                        {booking.formattedTotal}
+                      </div>
+                      <div className="text-[11px] text-on-surface-variant">
+                        Paid in full (NGN)
+                      </div>
                     </div>
-                    <div className="text-[11px] text-on-surface-variant">
-                      Paid in full (NGN)
-                    </div>
-                    <div className="text-[11px] font-semibold text-primary mt-0.5">
-                      View Details →
-                    </div>
+                    <Link
+                      href={`/dashboard/bookings/${encodeURIComponent(booking.reference)}`}
+                      className="type-label-medium inline-flex items-center justify-center px-4 py-2 rounded-full bg-primary text-on-primary hover:brightness-105 shadow-soft transition-all shrink-0"
+                    >
+                      View Booking
+                    </Link>
                   </div>
-                </Link>
+                </div>
               ))}
             </div>
           )}
         </section>
 
-        {/* Supporting Right Column: Account Summary & Registered Pets */}
+        {/* Right Column: Your Pets & Account Summary */}
         <div className="xl:col-span-5 space-y-6">
-          {/* Account Summary */}
-          <section className="bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
-                Account Summary
-              </h2>
-              <Link
-                href="/dashboard/profile"
-                className="text-xs font-semibold text-primary hover:underline shrink-0"
-              >
-                Edit Profile
-              </Link>
-            </div>
-
-            <dl className="space-y-2 text-xs">
-              <div className="bg-surface-container-low rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-4">
-                <dt className="text-on-surface-variant font-medium shrink-0">Full Name</dt>
-                <dd className="font-semibold text-on-surface text-right">{displayName}</dd>
+          {/* Your Pets */}
+          <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-outline-variant">
+              <div className="flex items-center gap-2 min-w-0">
+                <svg className="w-5 h-5 stroke-primary stroke-2 fill-none shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="14" r="4" />
+                  <circle cx="6.5" cy="9.5" r="1.5" />
+                  <circle cx="17.5" cy="9.5" r="1.5" />
+                  <circle cx="10" cy="6.5" r="1.5" />
+                  <circle cx="14" cy="6.5" r="1.5" />
+                </svg>
+                <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
+                  Your Pets ({overview.petsCount})
+                </h2>
               </div>
-              <div className="bg-surface-container-low rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-4">
-                <dt className="text-on-surface-variant font-medium shrink-0">Customer ID</dt>
-                <dd className="font-mono font-semibold text-primary text-right">
-                  {overview.profile.customerId ? `#${overview.profile.customerId}` : 'Not assigned'}
-                </dd>
-              </div>
-              <div className="bg-surface-container-low rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-4">
-                <dt className="text-on-surface-variant font-medium shrink-0">Email</dt>
-                <dd className="font-semibold text-on-surface text-right break-all min-w-0">
-                  {overview.profile.email}
-                </dd>
-              </div>
-              <div className="bg-surface-container-low rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-4">
-                <dt className="text-on-surface-variant font-medium shrink-0">Phone Number</dt>
-                <dd
-                  className={`text-right ${
-                    overview.profile.phone
-                      ? 'font-semibold text-on-surface'
-                      : 'font-semibold text-warning'
-                  }`}
-                >
-                  {overview.profile.phone || 'Not added yet'}
-                </dd>
-              </div>
-              <div className="bg-surface-container-low rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-4">
-                <dt className="text-on-surface-variant font-medium shrink-0">Member Since</dt>
-                <dd className="font-semibold text-on-surface text-right">
-                  {formatReadableDate(overview.profile.createdAt)}
-                </dd>
-              </div>
-            </dl>
-          </section>
-
-          {/* Registered Pets Snapshot */}
-          <section className="bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
-                Registered Pets ({overview.petsCount})
-              </h2>
               <Link
                 href="/dashboard/pets"
                 className="text-xs font-semibold text-primary hover:underline shrink-0"
               >
-                Manage Pets
+                Manage Pets →
               </Link>
             </div>
 
             {overview.pets.length === 0 ? (
-              <div className="bg-surface-container-low rounded-xl p-6 text-center space-y-2">
+              <div className="bg-background border border-outline-variant rounded-xl p-6 text-center space-y-2">
                 <p className="text-sm font-bold text-on-surface">No pets registered yet</p>
                 <p className="text-xs text-on-surface-variant leading-relaxed">
                   Add a pet profile in{' '}
@@ -520,15 +516,15 @@ export default async function DashboardOverviewPage() {
                 </p>
               </div>
             ) : (
-              <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2.5">
                 {overview.pets.map((pet) => (
                   <div
                     key={pet.id}
-                    className="bg-surface-container-low rounded-xl p-3.5 flex items-center justify-between gap-3"
+                    className="bg-background border border-outline-variant rounded-xl p-3.5 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span
-                        className="w-10 h-10 rounded-xl bg-surface shadow-soft flex items-center justify-center text-lg shrink-0"
+                        className="w-10 h-10 rounded-xl bg-surface-container-lowest border border-outline-variant flex items-center justify-center text-lg shrink-0"
                         aria-hidden="true"
                       >
                         {pet.species === 'CAT' ? '🐱' : '🐕'}
@@ -544,7 +540,7 @@ export default async function DashboardOverviewPage() {
                     </div>
                     <div className="shrink-0 text-right">
                       {pet.sizeTier ? (
-                        <span className="px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container text-[11px] font-bold">
+                        <span className="px-2.5 py-0.5 rounded-full bg-surface-container text-primary border border-outline-variant text-[11px] font-bold">
                           {pet.sizeTier}
                         </span>
                       ) : pet.missingDogWeightForGrooming ? (
@@ -560,6 +556,72 @@ export default async function DashboardOverviewPage() {
                 ))}
               </div>
             )}
+
+            <Link
+              href="/dashboard/pets"
+              className="type-label-medium w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-background transition-colors"
+            >
+              + Add a Pet
+            </Link>
+          </section>
+
+          {/* Account Summary */}
+          <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-outline-variant">
+              <div className="flex items-center gap-2 min-w-0">
+                <svg className="w-5 h-5 stroke-primary stroke-2 fill-none shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="8" r="4" />
+                  <path strokeLinecap="round" d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" />
+                </svg>
+                <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
+                  Account Details
+                </h2>
+              </div>
+            </div>
+
+            <dl className="divide-y divide-outline-variant text-xs">
+              <div className="py-2.5 flex items-center justify-between gap-4">
+                <dt className="text-on-surface-variant font-medium shrink-0">Full Name</dt>
+                <dd className="font-semibold text-on-surface text-right">{displayName}</dd>
+              </div>
+              <div className="py-2.5 flex items-center justify-between gap-4">
+                <dt className="text-on-surface-variant font-medium shrink-0">Customer ID</dt>
+                <dd className="font-mono font-semibold text-primary text-right">
+                  {overview.profile.customerId ? `#${overview.profile.customerId}` : 'Not assigned'}
+                </dd>
+              </div>
+              <div className="py-2.5 flex items-center justify-between gap-4">
+                <dt className="text-on-surface-variant font-medium shrink-0">Email Address</dt>
+                <dd className="font-semibold text-on-surface text-right break-all min-w-0">
+                  {overview.profile.email}
+                </dd>
+              </div>
+              <div className="py-2.5 flex items-center justify-between gap-4">
+                <dt className="text-on-surface-variant font-medium shrink-0">Phone Number</dt>
+                <dd
+                  className={`text-right ${
+                    overview.profile.phone
+                      ? 'font-semibold text-on-surface'
+                      : 'font-semibold text-warning'
+                  }`}
+                >
+                  {overview.profile.phone || 'Not added yet'}
+                </dd>
+              </div>
+              <div className="py-2.5 flex items-center justify-between gap-4">
+                <dt className="text-on-surface-variant font-medium shrink-0">Member Since</dt>
+                <dd className="font-semibold text-on-surface text-right">
+                  {formatReadableDate(overview.profile.createdAt)}
+                </dd>
+              </div>
+            </dl>
+
+            <Link
+              href="/dashboard/profile"
+              className="type-label-medium w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-background transition-colors"
+            >
+              Update Profile
+            </Link>
           </section>
         </div>
       </div>

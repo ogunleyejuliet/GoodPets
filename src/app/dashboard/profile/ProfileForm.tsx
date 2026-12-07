@@ -146,7 +146,7 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
         {returnUrl && (
           <Link
             href={returnUrl}
-            className="type-label-large inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high transition-colors shrink-0"
+            className="type-label-large inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-background transition-colors shrink-0"
           >
             ← Return to Booking
           </Link>
@@ -154,18 +154,18 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
       </section>
 
       {loading ? (
-        <div className="bg-surface rounded-2xl p-6 shadow-soft space-y-4">
+        <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-6 shadow-soft space-y-4">
           <div className="h-5 w-40 rounded-lg bg-surface-container animate-pulse" />
-          <div className="h-12 w-full rounded-xl bg-surface-container-low animate-pulse" />
-          <div className="h-12 w-full rounded-xl bg-surface-container-low animate-pulse" />
+          <div className="h-12 w-full rounded-xl bg-background animate-pulse" />
+          <div className="h-12 w-full rounded-xl bg-background animate-pulse" />
         </div>
       ) : loadError ? (
-        <div className="bg-error-container rounded-2xl p-5 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-error-container border border-outline-variant rounded-2xl p-5 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-xs font-semibold text-on-error-container">{loadError}</p>
           <button
             type="button"
             onClick={() => void loadProfile()}
-            className="type-label-medium px-4 py-2 rounded-full bg-surface text-on-surface hover:bg-surface-container shrink-0 cursor-pointer"
+            className="type-label-medium px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-background shrink-0 cursor-pointer"
           >
             Retry
           </button>
@@ -173,8 +173,8 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
       ) : profile ? (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Editable Details Form */}
-          <section className="xl:col-span-7 bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-5">
-            <div>
+          <section className="xl:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-5">
+            <div className="pb-3 border-b border-outline-variant">
               <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
                 Contact Information
               </h2>
@@ -186,7 +186,7 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
             {submitError && (
               <div
                 role="alert"
-                className="rounded-xl bg-error-container p-4 text-xs font-semibold text-on-error-container"
+                className="rounded-xl bg-error-container border border-outline-variant p-4 text-xs font-semibold text-on-error-container"
               >
                 {submitError}
               </div>
@@ -210,7 +210,7 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
                   maxLength={100}
                   required
                   placeholder="Enter your name"
-                  className="w-full px-4 py-3 rounded-xl bg-surface-container-low text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
                 />
                 {fieldErrors.name ? (
                   <p className="text-xs font-semibold text-error">{fieldErrors.name}</p>
@@ -235,7 +235,7 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
                     if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
                   }}
                   placeholder="e.g. 0803 123 4567 or +234 803 123 4567"
-                  className="w-full px-4 py-3 rounded-xl bg-surface-container-low text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
                 />
                 {fieldErrors.phone ? (
                   <p className="text-xs font-semibold text-error">{fieldErrors.phone}</p>
@@ -257,7 +257,7 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
                 {returnUrl && profile.phone && (
                   <Link
                     href={returnUrl}
-                    className="type-label-large inline-flex items-center justify-center px-5 py-3 rounded-full bg-surface-container-low text-on-surface hover:bg-surface-container transition-colors"
+                    className="type-label-large inline-flex items-center justify-center px-5 py-3 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-background transition-colors"
                   >
                     Return to Booking
                   </Link>
@@ -267,8 +267,8 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
           </section>
 
           {/* Read-Only Account Identity */}
-          <section className="xl:col-span-5 bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
-            <div>
+          <section className="xl:col-span-5 bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-4">
+            <div className="pb-3 border-b border-outline-variant">
               <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
                 Account Identity
               </h2>
@@ -277,21 +277,21 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
               </p>
             </div>
 
-            <dl className="space-y-2.5 text-xs">
-              <div className="bg-surface-container-low rounded-xl px-4 py-3 flex items-center justify-between gap-4">
+            <dl className="divide-y divide-outline-variant text-xs">
+              <div className="py-3 flex items-center justify-between gap-4">
                 <dt className="text-on-surface-variant font-medium shrink-0">Customer ID</dt>
                 <dd className="font-mono font-bold text-primary text-right">
                   {profile.customerId ? `#${profile.customerId}` : 'Not assigned'}
                 </dd>
               </div>
-              <div className="bg-surface-container-low rounded-xl px-4 py-3 flex items-center justify-between gap-4">
+              <div className="py-3 flex items-center justify-between gap-4">
                 <dt className="text-on-surface-variant font-medium shrink-0">Email Address</dt>
                 <dd className="font-semibold text-on-surface text-right break-all min-w-0">
                   {profile.email}
                 </dd>
               </div>
             </dl>
-            <p className="text-[11px] text-on-surface-variant leading-relaxed">
+            <p className="text-[11px] text-on-surface-variant leading-relaxed bg-background border border-outline-variant rounded-xl p-3">
               Email changes are not supported in Version One. Front desk staff can still locate your bookings using your name or phone number.
             </p>
           </section>

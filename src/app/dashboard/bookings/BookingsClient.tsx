@@ -297,17 +297,17 @@ export default function BookingsClient({
         </Link>
       </section>
 
-      {/* Primary Section Tabs */}
-      <section className="bg-surface rounded-2xl p-2 shadow-soft flex flex-wrap gap-1.5" role="tablist" aria-label="Bookings Sections">
+      {/* Primary Section Tabs (Segmented Control) */}
+      <section className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-1.5 shadow-soft flex flex-wrap gap-1" role="tablist" aria-label="Bookings Sections">
         <button
           type="button"
           role="tab"
           aria-selected={activeTab === 'all'}
           onClick={() => switchTab('all')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm transition-all cursor-pointer ${
             activeTab === 'all'
-              ? 'bg-primary-container text-on-primary-container shadow-soft'
-              : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
+              ? 'bg-background text-primary font-bold border border-outline-variant shadow-soft'
+              : 'text-on-surface-variant font-semibold hover:bg-surface-container hover:text-on-surface'
           }`}
         >
           All Bookings{counts.totalAll > 0 ? ` (${counts.totalAll})` : ''}
@@ -318,10 +318,10 @@ export default function BookingsClient({
           role="tab"
           aria-selected={activeTab === 'upcoming'}
           onClick={() => switchTab('upcoming')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm transition-all cursor-pointer ${
             activeTab === 'upcoming'
-              ? 'bg-primary-container text-on-primary-container shadow-soft'
-              : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
+              ? 'bg-background text-primary font-bold border border-outline-variant shadow-soft'
+              : 'text-on-surface-variant font-semibold hover:bg-surface-container hover:text-on-surface'
           }`}
         >
           Upcoming &amp; Active{counts.upcoming > 0 ? ` (${counts.upcoming})` : ''}
@@ -332,10 +332,10 @@ export default function BookingsClient({
           role="tab"
           aria-selected={activeTab === 'past'}
           onClick={() => switchTab('past')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm transition-all cursor-pointer ${
             activeTab === 'past'
-              ? 'bg-primary-container text-on-primary-container shadow-soft'
-              : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
+              ? 'bg-background text-primary font-bold border border-outline-variant shadow-soft'
+              : 'text-on-surface-variant font-semibold hover:bg-surface-container hover:text-on-surface'
           }`}
         >
           Past Bookings{counts.past > 0 ? ` (${counts.past})` : ''}
@@ -346,10 +346,10 @@ export default function BookingsClient({
           role="tab"
           aria-selected={activeTab === 'payments'}
           onClick={() => switchTab('payments')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm transition-all cursor-pointer ${
             activeTab === 'payments'
-              ? 'bg-primary-container text-on-primary-container shadow-soft'
-              : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
+              ? 'bg-background text-primary font-bold border border-outline-variant shadow-soft'
+              : 'text-on-surface-variant font-semibold hover:bg-surface-container hover:text-on-surface'
           }`}
         >
           Payment History
@@ -372,10 +372,10 @@ export default function BookingsClient({
                     setBookingStatusFilter(filter.value);
                     setBookingPage(1);
                   }}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
                     selected
-                      ? 'bg-primary text-on-primary shadow-soft'
-                      : 'bg-surface text-on-surface-variant hover:bg-surface-container shadow-soft'
+                      ? 'bg-surface-container text-primary border-primary font-bold'
+                      : 'bg-surface-container-lowest border-outline-variant text-on-surface-variant font-medium hover:bg-background hover:text-on-surface'
                   }`}
                 >
                   {filter.label}
@@ -385,13 +385,13 @@ export default function BookingsClient({
           </div>
 
           {loadingBookings ? (
-            <div className="bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-3">
-              <div className="h-24 rounded-xl bg-surface-container-low animate-pulse" />
-              <div className="h-24 rounded-xl bg-surface-container-low animate-pulse" />
-              <div className="h-24 rounded-xl bg-surface-container-low animate-pulse" />
+            <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-3">
+              <div className="h-24 rounded-xl bg-background animate-pulse" />
+              <div className="h-24 rounded-xl bg-background animate-pulse" />
+              <div className="h-24 rounded-xl bg-background animate-pulse" />
             </div>
           ) : bookingsError ? (
-            <div className="bg-error-container rounded-2xl p-5 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="bg-error-container border border-outline-variant rounded-2xl p-5 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-xs font-semibold text-on-error-container">{bookingsError}</p>
               <button
                 type="button"
@@ -399,13 +399,13 @@ export default function BookingsClient({
                   hydratedBookingKeyRef.current = null;
                   void loadBookings();
                 }}
-                className="type-label-medium px-4 py-2 rounded-full bg-surface text-on-surface hover:bg-surface-container shrink-0 cursor-pointer"
+                className="type-label-medium px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-background shrink-0 cursor-pointer"
               >
                 Retry
               </button>
             </div>
           ) : bookings.length === 0 ? (
-            <div className="bg-surface rounded-2xl p-8 text-center shadow-soft space-y-3">
+            <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-8 text-center shadow-soft space-y-3">
               {counts.totalAll === 0 ? (
                 <>
                   <p className="type-title-medium font-bold text-on-surface">No bookings yet</p>
@@ -438,7 +438,7 @@ export default function BookingsClient({
                         setBookingStatusFilter('all');
                         setBookingPage(1);
                       }}
-                      className="type-label-medium px-5 py-2.5 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high cursor-pointer"
+                      className="type-label-medium px-5 py-2.5 rounded-full bg-background border border-outline-variant text-on-surface hover:bg-surface-container cursor-pointer"
                     >
                       Show All Bookings
                     </button>
@@ -452,7 +452,7 @@ export default function BookingsClient({
                 {bookings.map((booking) => (
                   <article
                     key={booking.id}
-                    className="bg-surface rounded-2xl p-5 shadow-soft flex flex-col md:flex-row md:items-center justify-between gap-4"
+                    className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 shadow-soft flex flex-col md:flex-row md:items-center justify-between gap-4"
                   >
                     <div className="space-y-1.5 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -515,7 +515,7 @@ export default function BookingsClient({
 
                       <Link
                         href={`/dashboard/bookings/${encodeURIComponent(booking.reference)}`}
-                        className="type-label-medium inline-flex items-center justify-center px-4 py-2 rounded-full bg-primary-container text-on-primary-container hover:brightness-95 transition-all shrink-0"
+                        className="type-label-medium inline-flex items-center justify-center px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant text-primary hover:border-primary hover:bg-background transition-colors shrink-0"
                       >
                         View Details →
                       </Link>
@@ -525,7 +525,7 @@ export default function BookingsClient({
               </div>
 
               {bookingPagination.totalPages > 1 && (
-                <div className="bg-surface rounded-2xl p-4 shadow-soft flex items-center justify-between gap-3 text-xs">
+                <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-4 shadow-soft flex items-center justify-between gap-3 text-xs">
                   <span className="text-on-surface-variant">
                     Page {bookingPagination.page} of {bookingPagination.totalPages} ({bookingPagination.totalCount} total)
                   </span>
@@ -537,7 +537,7 @@ export default function BookingsClient({
                         hydratedBookingKeyRef.current = null;
                         setBookingPage((p) => Math.max(1, p - 1));
                       }}
-                      className="px-3.5 py-2 rounded-full bg-surface-container-low text-on-surface disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                      className="px-3.5 py-2 rounded-full bg-background border border-outline-variant text-on-surface hover:bg-surface-container disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                       Previous
                     </button>
@@ -548,7 +548,7 @@ export default function BookingsClient({
                         hydratedBookingKeyRef.current = null;
                         setBookingPage((p) => Math.min(bookingPagination.totalPages, p + 1));
                       }}
-                      className="px-3.5 py-2 rounded-full bg-surface-container-low text-on-surface disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                      className="px-3.5 py-2 rounded-full bg-background border border-outline-variant text-on-surface hover:bg-surface-container disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                       Next
                     </button>
@@ -563,7 +563,7 @@ export default function BookingsClient({
       {/* PAYMENT HISTORY TAB */}
       {activeTab === 'payments' && (
         <section className="space-y-4">
-          <div className="bg-surface rounded-2xl p-4 sm:p-5 shadow-soft space-y-3">
+          <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-4 sm:p-5 shadow-soft space-y-3">
             <div className="space-y-1">
               <h2 className="type-title-medium font-bold text-on-surface">
                 Payment History
@@ -585,10 +585,10 @@ export default function BookingsClient({
                       setPaymentStatusFilter(filter.value);
                       setPaymentPage(1);
                     }}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
                       selected
-                        ? 'bg-primary text-on-primary shadow-soft'
-                        : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
+                        ? 'bg-surface-container text-primary border-primary font-bold'
+                        : 'bg-background border-outline-variant text-on-surface-variant font-medium hover:bg-surface-container hover:text-on-surface'
                     }`}
                   >
                     {filter.label}
@@ -599,12 +599,12 @@ export default function BookingsClient({
           </div>
 
           {loadingPayments ? (
-            <div className="bg-surface rounded-2xl p-5 sm:p-6 shadow-soft space-y-3">
-              <div className="h-20 rounded-xl bg-surface-container-low animate-pulse" />
-              <div className="h-20 rounded-xl bg-surface-container-low animate-pulse" />
+            <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-3">
+              <div className="h-20 rounded-xl bg-background animate-pulse" />
+              <div className="h-20 rounded-xl bg-background animate-pulse" />
             </div>
           ) : paymentsError ? (
-            <div className="bg-error-container rounded-2xl p-5 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="bg-error-container border border-outline-variant rounded-2xl p-5 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-xs font-semibold text-on-error-container">{paymentsError}</p>
               <button
                 type="button"
@@ -612,13 +612,13 @@ export default function BookingsClient({
                   hydratedPaymentKeyRef.current = null;
                   void loadPayments();
                 }}
-                className="type-label-medium px-4 py-2 rounded-full bg-surface text-on-surface hover:bg-surface-container shrink-0 cursor-pointer"
+                className="type-label-medium px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-background shrink-0 cursor-pointer"
               >
                 Retry
               </button>
             </div>
           ) : payments.length === 0 ? (
-            <div className="bg-surface rounded-2xl p-8 text-center shadow-soft space-y-3">
+            <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-8 text-center shadow-soft space-y-3">
               <p className="type-title-medium font-bold text-on-surface">
                 No payment attempts yet
               </p>
@@ -640,11 +640,7 @@ export default function BookingsClient({
                 {payments.map((payment) => (
                   <article
                     key={payment.id}
-                    className={`rounded-2xl p-5 shadow-soft flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-                      payment.status === 'SUCCEEDED'
-                        ? 'bg-surface'
-                        : 'bg-surface-container-low'
-                    }`}
+                    className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 shadow-soft flex flex-col md:flex-row md:items-center justify-between gap-4"
                   >
                     <div className="space-y-1.5 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -709,7 +705,7 @@ export default function BookingsClient({
 
                       <Link
                         href={`/dashboard/bookings/${encodeURIComponent(payment.bookingReference)}`}
-                        className="type-label-medium inline-flex items-center justify-center px-4 py-2 rounded-full bg-surface-container text-on-surface hover:bg-primary-container hover:text-on-primary-container transition-colors shrink-0"
+                        className="type-label-medium inline-flex items-center justify-center px-4 py-2 rounded-full bg-background border border-outline-variant text-on-surface hover:border-primary hover:text-primary transition-colors shrink-0"
                       >
                         Booking Details →
                       </Link>
@@ -719,7 +715,7 @@ export default function BookingsClient({
               </div>
 
               {paymentPagination.totalPages > 1 && (
-                <div className="bg-surface rounded-2xl p-4 shadow-soft flex items-center justify-between gap-3 text-xs">
+                <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-4 shadow-soft flex items-center justify-between gap-3 text-xs">
                   <span className="text-on-surface-variant">
                     Page {paymentPagination.page} of {paymentPagination.totalPages} ({paymentPagination.totalCount} attempts)
                   </span>
@@ -731,7 +727,7 @@ export default function BookingsClient({
                         hydratedPaymentKeyRef.current = null;
                         setPaymentPage((p) => Math.max(1, p - 1));
                       }}
-                      className="px-3.5 py-2 rounded-full bg-surface-container-low text-on-surface disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                      className="px-3.5 py-2 rounded-full bg-background border border-outline-variant text-on-surface hover:bg-surface-container disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                       Previous
                     </button>
@@ -742,7 +738,7 @@ export default function BookingsClient({
                         hydratedPaymentKeyRef.current = null;
                         setPaymentPage((p) => Math.min(paymentPagination.totalPages, p + 1));
                       }}
-                      className="px-3.5 py-2 rounded-full bg-surface-container-low text-on-surface disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                      className="px-3.5 py-2 rounded-full bg-background border border-outline-variant text-on-surface hover:bg-surface-container disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                       Next
                     </button>
