@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireUser } from '@/lib/auth';
+import { requireUser, verifySameOrigin } from '@/lib/auth';
 import { createBookingWithCapacityHold } from '@/lib/capacity';
+import { isValidNigerianPhone } from '@/lib/validations/profile';
 import { formatNaira } from '@/lib/pricing';
 import {
   getClientIp,
@@ -19,12 +20,36 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   try {
+    if (!verifySameOrigin(request)) {
+      return NextResponse.json(
+        { error: 'Cross-origin requests are not permitted' },
+        { status: 403 }
+      );
+    }
+
     // 1. Authenticate customer
     const user = await requireUser();
     if (!user) {
       return NextResponse.json(
         { error: 'Authentication required to create a booking' },
         { status: 401 }
+      );
+    }
+
+    if (user.role !== 'CUSTOMER') {
+      return NextResponse.json(
+        { error: 'Customer account required to create a booking' },
+        { status: 403 }
+      );
+    }
+
+    if (!user.phone || !isValidNigerianPhone(user.phone)) {
+      return NextResponse.json(
+        {
+          error: 'A valid Nigerian phone number is required on your profile before booking.',
+          code: 'PHONE_REQUIRED',
+        },
+        { status: 400 }
       );
     }
 

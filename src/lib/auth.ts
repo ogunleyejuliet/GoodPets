@@ -269,3 +269,61 @@ export async function requireUser(allowedRoles?: string[]) {
     createdAt: user.createdAt,
   };
 }
+
+/**
+ * Verifies same-origin for cookie-authenticated state-changing route handlers (CSRF mitigation).
+ * - Always rejects cross-site Sec-Fetch-Site headers.
+ * - Whenever Origin or Referer is present, its host must match the request host.
+ * - In production or browser-mode requests, requires Origin or Referer to be present.
+ */
+export function verifySameOrigin(request: {
+  headers: { get(name: string): string | null };
+  url?: string;
+}): boolean {
+  const secFetchSite = request.headers.get('sec-fetch-site')?.trim().toLowerCase();
+  if (secFetchSite === 'cross-site') {
+    return false;
+  }
+
+  let urlHost = '';
+  if (request.url) {
+    try {
+      urlHost = new URL(request.url).host.toLowerCase();
+    } catch {
+      urlHost = '';
+    }
+  }
+
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0].trim().toLowerCase();
+  const hostHeader = request.headers.get('host')?.split(',')[0].trim().toLowerCase();
+  const expectedHost = forwardedHost || hostHeader || urlHost;
+
+  const origin = request.headers.get('origin')?.trim();
+  if (origin) {
+    if (!expectedHost || origin === 'null') return false;
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      return originHost === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+
+  const referer = request.headers.get('referer')?.trim();
+  if (referer) {
+    if (!expectedHost) return false;
+    try {
+      const refererHost = new URL(referer).host.toLowerCase();
+      return refererHost === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+
+  const secFetchMode = request.headers.get('sec-fetch-mode')?.trim();
+  if (process.env.NODE_ENV === 'production' || Boolean(secFetchMode)) {
+    return false;
+  }
+
+  return true;
+}

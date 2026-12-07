@@ -20,8 +20,6 @@ interface FutureNavItem {
 }
 
 const PLANNED_SECTIONS: FutureNavItem[] = [
-  { label: 'My Profile', phaseHint: 'Coming soon' },
-  { label: 'My Pets', phaseHint: 'Coming soon' },
   { label: 'My Bookings', phaseHint: 'Coming soon' },
   { label: 'Support', phaseHint: 'Coming soon' },
   { label: 'Account & Security', phaseHint: 'Coming soon' },
@@ -65,7 +63,7 @@ export function StaffRestrictionView({ role }: { role: string }) {
 
   return (
     <div className="min-h-screen bg-background text-on-background flex flex-col font-sans overflow-x-hidden">
-      <header className="bg-surface/95 backdrop-blur-md">
+      <header className="bg-surface shadow-soft">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
           <Link href="/" className="flex items-center p-1 rounded-xl" aria-label="Good Pets Home">
             <Image
@@ -87,7 +85,7 @@ export function StaffRestrictionView({ role }: { role: string }) {
       </header>
 
       <main className="flex-1 flex items-center justify-center px-4 py-12">
-        <div className="max-w-lg w-full bg-surface rounded-3xl border border-outline-variant p-8 shadow-soft space-y-5 text-center">
+        <div className="max-w-lg w-full bg-surface rounded-3xl p-8 shadow-soft space-y-5 text-center">
           <div className="w-12 h-12 rounded-2xl bg-error-container text-on-error-container flex items-center justify-center mx-auto font-bold text-lg">
             403
           </div>
@@ -103,7 +101,7 @@ export function StaffRestrictionView({ role }: { role: string }) {
           {signOutError && (
             <div
               role="alert"
-              className="p-3 rounded-xl bg-error-container/30 border border-error text-xs text-error font-semibold"
+              className="p-3 rounded-xl bg-error-container text-xs text-on-error-container font-semibold"
             >
               {signOutError}
             </div>
@@ -120,7 +118,7 @@ export function StaffRestrictionView({ role }: { role: string }) {
               type="button"
               disabled={signingOut}
               onClick={() => void handleSignOut()}
-              className="w-full sm:w-auto type-label-large px-6 py-3 rounded-full border border-outline text-on-surface hover:border-primary hover:text-primary transition-colors disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+              className="w-full sm:w-auto type-label-large px-6 py-3 rounded-full bg-surface-container-low text-on-surface hover:bg-surface-container transition-colors disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
             >
               {signingOut ? 'Signing out...' : 'Sign Out'}
             </button>
@@ -147,6 +145,8 @@ export default function DashboardShell({
   const checkingSessionRef = useRef(false);
 
   const isOverviewActive = pathname === '/dashboard';
+  const isProfileActive = pathname.startsWith('/dashboard/profile');
+  const isPetsActive = pathname.startsWith('/dashboard/pets');
 
   // Keep local session mirror aligned for existing UI flows without trusting it as auth
   useEffect(() => {
@@ -252,9 +252,9 @@ export default function DashboardShell({
   return (
     <div className="min-h-screen bg-background text-on-background flex flex-col font-sans overflow-x-hidden selection:bg-primary-container selection:text-on-primary-container">
       {/* Header */}
-      <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-md transition-colors">
+      <header className="sticky top-0 z-40 bg-surface shadow-soft transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between gap-3 h-20">
+          <div className="flex items-center justify-between gap-3 h-16 sm:h-20">
             <div className="flex items-center gap-3 min-w-0">
               <Link
                 href="/"
@@ -271,17 +271,17 @@ export default function DashboardShell({
                 />
               </Link>
               {customer.customerId && (
-                <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-full bg-surface-container text-xs font-mono font-bold text-on-surface-variant shrink-0">
+                <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-low text-xs font-mono font-semibold text-on-surface-variant shrink-0">
                   ID #{customer.customerId}
                 </span>
               )}
             </div>
 
             {/* Desktop Header Actions */}
-            <div className="hidden md:flex items-center gap-3 shrink-0">
+            <div className="hidden md:flex items-center gap-2.5 shrink-0">
               <Link
                 href="/"
-                className="type-label-large text-on-surface-variant hover:text-primary px-3 py-2 rounded-full transition-colors"
+                className="type-label-large text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low px-3.5 py-2 rounded-full transition-colors"
               >
                 Back to Website
               </Link>
@@ -295,7 +295,7 @@ export default function DashboardShell({
                 type="button"
                 disabled={signingOut}
                 onClick={() => void handleSignOut()}
-                className="type-label-large px-4 py-2.5 rounded-full border border-outline-variant text-on-surface hover:border-primary hover:text-primary transition-colors disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+                className="type-label-large px-4 py-2 rounded-full bg-surface-container-low text-on-surface-variant hover:bg-error-container hover:text-on-error-container transition-colors disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
               >
                 {signingOut ? 'Signing out...' : 'Sign Out'}
               </button>
@@ -305,7 +305,7 @@ export default function DashboardShell({
             <div className="flex md:hidden items-center gap-2 shrink-0">
               <Link
                 href="/book"
-                className="type-label-medium inline-flex items-center justify-center bg-primary text-on-primary px-3.5 py-2 rounded-full shadow-soft"
+                className="type-label-medium inline-flex items-center justify-center min-h-[40px] bg-primary text-on-primary px-4 py-2 rounded-full shadow-soft"
               >
                 Book
               </Link>
@@ -314,14 +314,14 @@ export default function DashboardShell({
                 onClick={() => setMobileMenuOpen((prev) => !prev)}
                 aria-label="Toggle dashboard navigation"
                 aria-expanded={mobileMenuOpen}
-                className="p-2.5 rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
               >
                 {mobileMenuOpen ? (
-                  <svg className="w-6 h-6 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
+                  <svg className="w-5 h-5 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 ) : (
-                  <svg className="w-6 h-6 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
+                  <svg className="w-5 h-5 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
                   </svg>
                 )}
@@ -332,61 +332,116 @@ export default function DashboardShell({
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden bg-surface px-4 pt-3 pb-6 space-y-4 shadow-medium">
-            <div className="flex items-center justify-between px-3 py-2 rounded-2xl bg-surface-container-low">
+          <div className="md:hidden bg-surface px-4 pt-3.5 pb-6 space-y-4 shadow-medium">
+            <div className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-2xl bg-surface-container-low">
               <div className="min-w-0">
-                <div className="text-xs font-bold text-on-surface truncate">
+                <div className="text-sm font-bold text-on-surface truncate">
                   {customer.name || 'Customer'}
                 </div>
-                <div className="text-[11px] text-on-surface-variant truncate">{customer.email}</div>
+                <div className="text-xs text-on-surface-variant truncate">{customer.email}</div>
               </div>
               {customer.customerId && (
-                <span className="px-2.5 py-1 rounded-full bg-surface text-[11px] font-mono font-bold text-on-surface shrink-0 ml-2">
+                <span className="px-2.5 py-1 rounded-full bg-surface text-[11px] font-mono font-semibold text-on-surface-variant shrink-0">
                   #{customer.customerId}
                 </span>
               )}
             </div>
 
-            <nav className="flex flex-col space-y-1.5" aria-label="Mobile Dashboard Navigation">
+            <nav className="flex flex-col space-y-1" aria-label="Mobile Dashboard Navigation">
               <Link
                 href="/dashboard"
+                aria-current={isOverviewActive ? 'page' : undefined}
                 onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold transition-colors ${
+                className={`flex items-center justify-between min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
                   isOverviewActive
                     ? 'bg-primary-container text-on-primary-container'
                     : 'text-on-surface hover:bg-surface-container'
                 }`}
               >
-                <span>Overview</span>
+                <span className="flex items-center gap-2.5">
+                  <svg className="w-4 h-4 stroke-current stroke-2 fill-none shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                    <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                  </svg>
+                  <span>Overview</span>
+                </span>
                 {!isOverviewActive && <span className="text-xs">← Back to Overview</span>}
               </Link>
 
-              {PLANNED_SECTIONS.map((item) => (
-                <span
-                  key={item.label}
-                  aria-disabled="true"
-                  className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm text-on-surface-variant/60 bg-surface-container-lowest cursor-not-allowed select-none"
-                >
-                  <span>{item.label}</span>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant">
-                    {item.phaseHint}
-                  </span>
+              <Link
+                href="/dashboard/profile"
+                aria-current={isProfileActive ? 'page' : undefined}
+                onClick={() => setMobileMenuOpen(false)}
+                className={`flex items-center justify-between min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                  isProfileActive
+                    ? 'bg-primary-container text-on-primary-container'
+                    : 'text-on-surface hover:bg-surface-container'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <svg className="w-4 h-4 stroke-current stroke-2 fill-none shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="8" r="4" />
+                    <path strokeLinecap="round" d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" />
+                  </svg>
+                  <span>My Profile</span>
                 </span>
-              ))}
+              </Link>
+
+              <Link
+                href="/dashboard/pets"
+                aria-current={isPetsActive ? 'page' : undefined}
+                onClick={() => setMobileMenuOpen(false)}
+                className={`flex items-center justify-between min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                  isPetsActive
+                    ? 'bg-primary-container text-on-primary-container'
+                    : 'text-on-surface hover:bg-surface-container'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <svg className="w-4 h-4 stroke-current stroke-2 fill-none shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="14" r="4" />
+                    <circle cx="6.5" cy="9.5" r="1.5" />
+                    <circle cx="17.5" cy="9.5" r="1.5" />
+                    <circle cx="10" cy="6.5" r="1.5" />
+                    <circle cx="14" cy="6.5" r="1.5" />
+                  </svg>
+                  <span>My Pets</span>
+                </span>
+              </Link>
+
+              <div className="pt-3 mt-1 space-y-0.5">
+                <div className="px-3.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant opacity-70">
+                  Upcoming Features
+                </div>
+                {PLANNED_SECTIONS.map((item) => (
+                  <span
+                    key={item.label}
+                    aria-disabled="true"
+                    className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl text-sm text-on-surface-variant opacity-65 cursor-not-allowed select-none"
+                  >
+                    <span className="truncate">{item.label}</span>
+                    <span className="text-[11px] font-medium text-on-surface-variant opacity-80 shrink-0">
+                      {item.phaseHint}
+                    </span>
+                  </span>
+                ))}
+              </div>
             </nav>
 
-            <div className="pt-2 flex flex-col gap-2.5">
+            <div className="pt-2 flex flex-col gap-2">
               <Link
                 href="/book"
                 onClick={() => setMobileMenuOpen(false)}
-                className="type-label-large w-full text-center py-3 bg-primary text-on-primary rounded-full shadow-soft"
+                className="type-label-large w-full min-h-[44px] inline-flex items-center justify-center py-2.5 bg-primary text-on-primary rounded-full shadow-soft"
               >
                 Book a Service
               </Link>
               <Link
                 href="/"
                 onClick={() => setMobileMenuOpen(false)}
-                className="type-label-large w-full text-center py-3 text-on-surface border border-outline-variant rounded-full hover:bg-surface-container-low"
+                className="type-label-large w-full min-h-[44px] inline-flex items-center justify-center py-2.5 bg-surface-container-low text-on-surface rounded-full hover:bg-surface-container"
               >
                 Back to Website
               </Link>
@@ -394,7 +449,7 @@ export default function DashboardShell({
                 type="button"
                 disabled={signingOut}
                 onClick={() => void handleSignOut()}
-                className="type-label-large w-full text-center py-3 text-error border border-error/40 rounded-full hover:bg-error-container/20 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+                className="type-label-large w-full min-h-[44px] inline-flex items-center justify-center py-2.5 bg-error-container text-on-error-container rounded-full hover:brightness-95 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
               >
                 {signingOut ? 'Signing out...' : 'Sign Out'}
               </button>
@@ -404,12 +459,12 @@ export default function DashboardShell({
       </header>
 
       {/* Main Content Grid */}
-      <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+      <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         {signOutError && (
           <div
             role="alert"
             aria-live="assertive"
-            className="mb-6 p-4 rounded-2xl bg-error-container/25 border border-error text-xs text-error flex items-center justify-between gap-4"
+            className="mb-6 p-4 rounded-2xl bg-error-container text-xs text-on-error-container flex items-center justify-between gap-4 shadow-soft"
           >
             <span className="font-semibold">{signOutError}</span>
             <button
@@ -425,7 +480,7 @@ export default function DashboardShell({
         {sessionNotice && (
           <div
             role="status"
-            className="mb-6 p-4 rounded-2xl bg-primary-container/40 border border-primary/30 text-xs text-on-surface font-medium"
+            className="mb-6 p-4 rounded-2xl bg-primary-container text-xs text-on-primary-container font-medium shadow-soft"
           >
             {sessionNotice}
           </div>
@@ -434,46 +489,108 @@ export default function DashboardShell({
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* Desktop Sidebar */}
           <aside className="hidden md:block md:col-span-4 lg:col-span-3 sticky top-24">
-            <div className="bg-surface rounded-3xl border border-outline-variant p-4 shadow-soft space-y-4">
-              <div className="px-3 py-2 space-y-0.5">
-                <div className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                  Customer Portal
+            <div className="bg-surface rounded-2xl p-4 shadow-soft space-y-4">
+              <div className="flex items-center gap-3 px-2 py-1.5">
+                <div
+                  className="w-10 h-10 rounded-full bg-primary-container text-on-primary-container font-bold text-sm flex items-center justify-center shrink-0"
+                  aria-hidden="true"
+                >
+                  {(customer.name || customer.email || 'C').trim().charAt(0).toUpperCase()}
                 </div>
-                <div className="text-sm font-bold text-on-surface truncate">
-                  {customer.name || 'Customer'}
-                </div>
-                {customer.customerId && (
-                  <div className="text-xs font-mono text-on-surface-variant">
-                    Customer ID #{customer.customerId}
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-on-surface truncate">
+                    {customer.name || 'Customer'}
                   </div>
-                )}
+                  <div className="text-xs text-on-surface-variant truncate">{customer.email}</div>
+                </div>
               </div>
 
-              <nav className="flex flex-col space-y-1.5" aria-label="Dashboard Navigation">
+              <nav className="flex flex-col space-y-1" aria-label="Dashboard Navigation">
                 <Link
                   href="/dashboard"
                   aria-current={isOverviewActive ? 'page' : undefined}
-                  className={`flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-sm font-bold transition-colors ${
+                  className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
                     isOverviewActive
                       ? 'bg-primary-container text-on-primary-container shadow-soft'
-                      : 'text-on-surface hover:bg-surface-container'
+                      : 'text-on-surface hover:bg-surface-container-low'
                   }`}
                 >
-                  <span>Overview</span>
+                  <span className="flex items-center gap-2.5">
+                    <svg className="w-4 h-4 stroke-current stroke-2 fill-none shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                    </svg>
+                    <span>Overview</span>
+                  </span>
+                  {isOverviewActive && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" aria-hidden="true" />
+                  )}
                 </Link>
 
-                {PLANNED_SECTIONS.map((item) => (
-                  <span
-                    key={item.label}
-                    aria-disabled="true"
-                    className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl text-sm text-on-surface-variant/65 bg-surface-container-lowest cursor-not-allowed select-none"
-                  >
-                    <span className="truncate">{item.label}</span>
-                    <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant shrink-0">
-                      {item.phaseHint}
-                    </span>
+                <Link
+                  href="/dashboard/profile"
+                  aria-current={isProfileActive ? 'page' : undefined}
+                  className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                    isProfileActive
+                      ? 'bg-primary-container text-on-primary-container shadow-soft'
+                      : 'text-on-surface hover:bg-surface-container-low'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <svg className="w-4 h-4 stroke-current stroke-2 fill-none shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="8" r="4" />
+                      <path strokeLinecap="round" d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" />
+                    </svg>
+                    <span>My Profile</span>
                   </span>
-                ))}
+                  {isProfileActive && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" aria-hidden="true" />
+                  )}
+                </Link>
+
+                <Link
+                  href="/dashboard/pets"
+                  aria-current={isPetsActive ? 'page' : undefined}
+                  className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                    isPetsActive
+                      ? 'bg-primary-container text-on-primary-container shadow-soft'
+                      : 'text-on-surface hover:bg-surface-container-low'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <svg className="w-4 h-4 stroke-current stroke-2 fill-none shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="14" r="4" />
+                      <circle cx="6.5" cy="9.5" r="1.5" />
+                      <circle cx="17.5" cy="9.5" r="1.5" />
+                      <circle cx="10" cy="6.5" r="1.5" />
+                      <circle cx="14" cy="6.5" r="1.5" />
+                    </svg>
+                    <span>My Pets</span>
+                  </span>
+                  {isPetsActive && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" aria-hidden="true" />
+                  )}
+                </Link>
+
+                <div className="pt-3 mt-1 space-y-0.5">
+                  <div className="px-3.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant opacity-70">
+                    Upcoming Features
+                  </div>
+                  {PLANNED_SECTIONS.map((item) => (
+                    <span
+                      key={item.label}
+                      aria-disabled="true"
+                      className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl text-sm text-on-surface-variant opacity-65 cursor-not-allowed select-none"
+                    >
+                      <span className="truncate">{item.label}</span>
+                      <span className="text-[11px] font-medium text-on-surface-variant opacity-80 shrink-0">
+                        {item.phaseHint}
+                      </span>
+                    </span>
+                  ))}
+                </div>
               </nav>
             </div>
           </aside>
@@ -485,7 +602,7 @@ export default function DashboardShell({
         </div>
       </div>
 
-      <footer className="py-6 bg-surface-container-lowest mt-auto text-center text-xs text-on-surface-variant">
+      <footer className="py-5 bg-surface-container-lowest mt-auto text-center text-xs text-on-surface-variant">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <p>© {new Date().getFullYear()} Good Pets Ltd. Victoria Island, Lagos.</p>
         </div>

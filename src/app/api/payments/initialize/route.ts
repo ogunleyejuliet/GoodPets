@@ -1,17 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireUser } from '@/lib/auth';
+import { requireUser, verifySameOrigin } from '@/lib/auth';
 import { initializeBookingPayment } from '@/lib/payments';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   try {
+    if (!verifySameOrigin(request)) {
+      return NextResponse.json(
+        { error: 'Cross-origin requests are not permitted' },
+        { status: 403 }
+      );
+    }
+
     // 1. Authenticate customer
     const user = await requireUser();
     if (!user) {
       return NextResponse.json(
         { error: 'Authentication required to initiate payment' },
         { status: 401 }
+      );
+    }
+
+    if (user.role !== 'CUSTOMER') {
+      return NextResponse.json(
+        { error: 'Customer account required to initiate payment' },
+        { status: 403 }
       );
     }
 

@@ -14,6 +14,7 @@ import {
   countBoardingNights,
 } from '@/lib/dates';
 import { ServiceType, GroomingPackage, Species, Booking, Prisma } from '@prisma/client';
+import { isValidNigerianPhone } from '@/lib/validations/profile';
 
 export const HOLD_DURATION_MINUTES = 10; // BR-017: 10 minutes hold
 export const REFERENCE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // BR-038: no 0, 1, I, O
@@ -159,7 +160,27 @@ export async function createBookingWithCapacityHold(
     throw err;
   }
 
-  // 2. Validate Pet Ownership (Data Isolation)
+  // 1b. Enforce CUSTOMER role and Nigerian phone number BEFORE any capacity hold or booking side effect
+  const customer = await prisma.user.findUnique({
+    where: { id: customerId },
+    select: { id: true, role: true, phone: true },
+  });
+
+  if (!customer || customer.role !== 'CUSTOMER') {
+    const err: any = new Error('Customer account required to create a booking.');
+    err.code = 'FORBIDDEN_ROLE';
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (!customer.phone || !isValidNigerianPhone(customer.phone)) {
+    const err: any = new Error('A valid Nigerian phone number is required on your profile before booking.');
+    err.code = 'PHONE_REQUIRED';
+    err.statusCode = 400;
+    throw err;
+  }
+
+  // 2. Validate Pet Ownership & Active Status (Data Isolation + Archived Exclusion)
   const pet = await prisma.pet.findFirst({
     where: {
       id: petId,

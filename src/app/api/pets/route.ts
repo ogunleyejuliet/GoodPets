@@ -1,44 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
-import { requireUser } from '@/lib/auth';
 import { Prisma } from '@prisma/client';
+import prisma from '@/lib/prisma';
+import { requireUser, verifySameOrigin } from '@/lib/auth';
+import {
+  petCreateSchema,
+  PROTECTED_PET_FIELDS,
+  serializePetRecord,
+} from '@/lib/validations/pet';
+import {
+  getClientIp,
+  deriveRateLimitKey,
+  reserveRateLimits,
+  RateLimitClientIpError,
+  RateLimitExceededError,
+  RateLimitConfigError,
+  RateLimitUnavailableError,
+} from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
-// Helper to format Prisma Pet record for JSON response
-function serializePet(pet: {
-  id: string;
-  ownerId: string;
-  name: string;
-  species: string;
-  breed: string | null;
-  weightKg: Prisma.Decimal | null;
-  careNotes: string | null;
-  archivedAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
-}) {
-  return {
-    id: pet.id,
-    ownerId: pet.ownerId,
-    name: pet.name,
-    species: pet.species,
-    breed: pet.breed,
-    weightKg: pet.weightKg !== null ? Number(pet.weightKg) : null,
-    careNotes: pet.careNotes,
-    archivedAt: pet.archivedAt?.toISOString() ?? null,
-    createdAt: pet.createdAt.toISOString(),
-    updatedAt: pet.updatedAt.toISOString(),
-  };
-}
-
 // GET /api/pets
-// Returns all non-archived pets for the authenticated customer
-export async function GET() {
+// Returns active pets by default (?includeArchived=true includes archived pets for the dashboard)
+export async function GET(request: NextRequest) {
   const timestamp = new Date().toISOString();
 
   try {
-    const user = await requireUser(['CUSTOMER', 'FRONT_DESK', 'MANAGER']);
+    const user = await requireUser();
     if (!user) {
       return NextResponse.json(
         { success: false, error: 'Authentication required. Please sign in.' },
@@ -46,17 +33,39 @@ export async function GET() {
       );
     }
 
+    if (user.role !== 'CUSTOMER') {
+      return NextResponse.json(
+        { success: false, error: 'Customer account required to view customer pets.' },
+        { status: 403 }
+      );
+    }
+
+    let includeArchived = false;
+    if (request) {
+      try {
+        const searchParams =
+          request.nextUrl?.searchParams ?? new URL(request.url || 'http://localhost').searchParams;
+        includeArchived = searchParams.get('includeArchived') === 'true';
+      } catch {
+        includeArchived = false;
+      }
+    }
+
     const pets = await prisma.pet.findMany({
-      where: {
-        ownerId: user.id,
-        archivedAt: null,
+      where: includeArchived
+        ? { ownerId: user.id }
+        : { ownerId: user.id, archivedAt: null },
+      include: {
+        _count: {
+          select: { bookings: true },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
 
     return NextResponse.json({
       success: true,
-      pets: pets.map(serializePet),
+      pets: pets.map((pet) => serializePetRecord(pet)),
     });
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -69,12 +78,19 @@ export async function GET() {
 }
 
 // POST /api/pets
-// Creates a new pet under the authenticated customer's account
+// Creates a new pet strictly under the authenticated customer's account
 export async function POST(request: NextRequest) {
   const timestamp = new Date().toISOString();
 
   try {
-    const user = await requireUser(['CUSTOMER', 'FRONT_DESK', 'MANAGER']);
+    if (!verifySameOrigin(request)) {
+      return NextResponse.json(
+        { success: false, error: 'Cross-origin requests are not permitted.' },
+        { status: 403 }
+      );
+    }
+
+    const user = await requireUser();
     if (!user) {
       return NextResponse.json(
         { success: false, error: 'Authentication required. Please sign in.' },
@@ -82,94 +98,108 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
-    const { name, species, breed, weightKg, careNotes } = body;
-
-    // 1. Validate pet name
-    if (!name || typeof name !== 'string' || name.trim().length === 0) {
+    if (user.role !== 'CUSTOMER') {
       return NextResponse.json(
-        { success: false, error: 'Pet name is required.' },
+        { success: false, error: 'Customer account required to register pets.' },
+        { status: 403 }
+      );
+    }
+
+    // Rate limit pet mutations
+    try {
+      const clientIp = getClientIp(request);
+      await reserveRateLimits([
+        { key: deriveRateLimitKey('pet:user', user.id), limit: 30, windowSeconds: 3600 },
+        { key: deriveRateLimitKey('pet:ip', clientIp), limit: 60, windowSeconds: 3600 },
+      ]);
+    } catch (rlError) {
+      if (rlError instanceof RateLimitClientIpError) {
+        return NextResponse.json(
+          { success: false, error: rlError.message },
+          { status: 400 }
+        );
+      }
+      if (rlError instanceof RateLimitExceededError) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Too many pet updates. Please wait before trying again.',
+          },
+          {
+            status: 429,
+            headers: { 'Retry-After': String(rlError.retryAfterSeconds) },
+          }
+        );
+      }
+      if (rlError instanceof RateLimitConfigError || rlError instanceof RateLimitUnavailableError) {
+        return NextResponse.json(
+          { success: false, error: 'Service temporarily unavailable. Please try again shortly.' },
+          { status: 503 }
+        );
+      }
+      throw rlError;
+    }
+
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { success: false, error: 'Invalid JSON request body.' },
         { status: 400 }
       );
     }
 
-    const trimmedName = name.trim();
-    if (trimmedName.length > 50) {
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
       return NextResponse.json(
-        { success: false, error: 'Pet name cannot exceed 50 characters.' },
+        { success: false, error: 'Request body must be a JSON object.' },
         { status: 400 }
       );
     }
 
-    // 2. Validate species (PRD Species enum: DOG, CAT)
-    const normalizedSpecies = typeof species === 'string' ? species.trim().toUpperCase() : '';
-    if (normalizedSpecies !== 'DOG' && normalizedSpecies !== 'CAT') {
+    const recordBody = body as Record<string, unknown>;
+    const protectedAttempt = PROTECTED_PET_FIELDS.find((field) => field in recordBody);
+    if (protectedAttempt) {
       return NextResponse.json(
-        { success: false, error: 'Species must be either DOG or CAT.' },
+        { success: false, error: 'Protected pet ownership fields cannot be set in requests.' },
         { status: 400 }
       );
     }
 
-    // 3. Validate breed (optional)
-    let trimmedBreed: string | null = null;
-    if (breed !== undefined && breed !== null && typeof breed === 'string') {
-      const tb = breed.trim();
-      if (tb.length > 50) {
-        return NextResponse.json(
-          { success: false, error: 'Breed cannot exceed 50 characters.' },
-          { status: 400 }
-        );
-      }
-      trimmedBreed = tb.length > 0 ? tb : null;
+    const parsed = petCreateSchema.safeParse(recordBody);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
+      return NextResponse.json(
+        {
+          success: false,
+          error: firstIssue?.message || 'Invalid pet details provided.',
+        },
+        { status: 400 }
+      );
     }
 
-    // 4. Validate weightKg (optional, positive number between 0.1 and 150.0 kg)
-    let parsedWeight: number | null = null;
-    if (weightKg !== undefined && weightKg !== null && weightKg !== '') {
-      const numWeight = Number(weightKg);
-      if (isNaN(numWeight) || numWeight <= 0 || numWeight > 150) {
-        return NextResponse.json(
-          { success: false, error: 'Weight must be a valid positive number up to 150 kg.' },
-          { status: 400 }
-        );
-      }
-      // Round to 1 decimal place matching Decimal(4,1)
-      parsedWeight = Math.round(numWeight * 10) / 10;
-    }
+    const { name, species, breed, weightKg, careNotes } = parsed.data;
 
-    // 5. Validate care notes (optional)
-    let trimmedNotes: string | null = null;
-    if (careNotes !== undefined && careNotes !== null && typeof careNotes === 'string') {
-      const tn = careNotes.trim();
-      if (tn.length > 500) {
-        return NextResponse.json(
-          { success: false, error: 'Care notes cannot exceed 500 characters.' },
-          { status: 400 }
-        );
-      }
-      trimmedNotes = tn.length > 0 ? tn : null;
-    }
-
-    // 6. Persist pet in database
     const pet = await prisma.pet.create({
       data: {
         ownerId: user.id,
-        name: trimmedName,
-        species: normalizedSpecies as 'DOG' | 'CAT',
-        breed: trimmedBreed,
-        weightKg: parsedWeight !== null ? new Prisma.Decimal(parsedWeight) : null,
-        careNotes: trimmedNotes,
+        name,
+        species,
+        breed: breed ?? null,
+        weightKg:
+          weightKg !== undefined && weightKg !== null
+            ? new Prisma.Decimal(weightKg)
+            : null,
+        careNotes: careNotes ?? null,
       },
     });
 
-    console.log(
-      `[${timestamp}] POST /api/pets - Status: 201 - Pet created - ID: ${pet.id} - Name: ${pet.name} - Owner: ${user.id}`
-    );
+    console.log(`[${timestamp}] POST /api/pets - Status: 201 - PetID: ${pet.id} - Owner: ${user.id}`);
 
     return NextResponse.json(
       {
         success: true,
-        pet: serializePet(pet),
+        pet: serializePetRecord(pet, false),
       },
       { status: 201 }
     );

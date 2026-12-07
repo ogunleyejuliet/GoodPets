@@ -36,6 +36,12 @@ import {
   countDaycareDays,
   countBoardingNights,
 } from '@/lib/dates';
+import {
+  MIN_PET_WEIGHT_KG,
+  MAX_PET_WEIGHT_KG,
+  parseOptionalPetWeight,
+} from '@/lib/validations/pet';
+import { isValidNigerianPhone } from '@/lib/validations/profile';
 
 // Service types supported by Good Pets
 type ServiceType = 'grooming' | 'daycare' | 'boarding';
@@ -50,6 +56,14 @@ interface BookingContext {
   groomingPackage: GroomingPackage;
   calculatedPrice: number;
   step?: number;
+  selectedPet?: string;
+  groomingDate?: string;
+  groomingSlot?: string;
+  daycareMode?: 'single' | 'range';
+  daycareStartDate?: string;
+  daycareEndDate?: string;
+  boardingCheckIn?: string;
+  boardingCheckOut?: string;
 }
 
 interface UserProfile {
@@ -57,6 +71,7 @@ interface UserProfile {
   customerId?: string | null;
   name: string;
   email: string;
+  phone?: string | null;
   role?: string;
 }
 
@@ -69,14 +84,6 @@ interface SavedPet {
   weightKg: number | null;
   careNotes: string | null;
   createdAt: string;
-}
-
-// Dog size tier helper per BR-003 (<10kg Small, 10-25kg Medium, >25kg Large)
-function getDogSizeTier(weightKg: number | null): string {
-  if (weightKg === null || weightKg === undefined) return '';
-  if (weightKg < 10) return 'Small';
-  if (weightKg <= 25) return 'Medium';
-  return 'Large';
 }
 
 const STORAGE_KEY = 'goodpets_booking_context';
@@ -320,6 +327,7 @@ export default function BookingPage() {
           customerId: data.user.customerId,
           name: data.user.name || data.user.email.split('@')[0],
           email: data.user.email,
+          phone: data.user.phone ?? null,
           role: data.user.role,
         };
 
@@ -393,6 +401,14 @@ export default function BookingPage() {
       return;
     }
 
+    if (!verifiedUser.phone || !isValidNigerianPhone(verifiedUser.phone)) {
+      setReviewError(
+        'A valid Nigerian phone number is required before booking. Please update your profile first.'
+      );
+      setLoadingReview(false);
+      return;
+    }
+
     const activePet = pets.find((p) => p.id === selectedPet);
     const effectivePackage =
       service === 'grooming' && activePet?.species === 'CAT' && groomingPackage === 'premium'
@@ -450,6 +466,14 @@ export default function BookingPage() {
 
     const { user: verifiedUser, accountChanged } = await revalidateSession();
     if (!verifiedUser || accountChanged) {
+      setCreatingBooking(false);
+      return;
+    }
+
+    if (!verifiedUser.phone || !isValidNigerianPhone(verifiedUser.phone)) {
+      setCreateBookingError(
+        'A valid Nigerian phone number is required before creating a booking. Please add your phone number in My Profile.'
+      );
       setCreatingBooking(false);
       return;
     }
@@ -648,11 +672,21 @@ export default function BookingPage() {
             setSpecies(parsed.species || 'dog');
             setDogSize(parsed.dogSize || 'small');
             setGroomingPackage(parsed.groomingPackage || 'basic');
+            if (parsed.selectedPet && typeof parsed.selectedPet === 'string') {
+              setSelectedPet(parsed.selectedPet);
+            }
+            if (parsed.groomingDate) setGroomingDate(parsed.groomingDate);
+            if (parsed.groomingSlot) setGroomingSlot(parsed.groomingSlot);
+            if (parsed.daycareMode) setDaycareMode(parsed.daycareMode);
+            if (parsed.daycareStartDate) setDaycareStartDate(parsed.daycareStartDate);
+            if (parsed.daycareEndDate) setDaycareEndDate(parsed.daycareEndDate);
+            if (parsed.boardingCheckIn) setBoardingCheckIn(parsed.boardingCheckIn);
+            if (parsed.boardingCheckOut) setBoardingCheckOut(parsed.boardingCheckOut);
             if (parsed.step && typeof parsed.step === 'number') {
               if (parsed.step === 3 && savedAuth) {
                 setStep(4);
               } else {
-                setStep(parsed.step);
+                setStep(Math.min(parsed.step, 5));
               }
             } else {
               setStep(2);
@@ -820,10 +854,33 @@ export default function BookingPage() {
         groomingPackage,
         calculatedPrice: priceKobo !== null ? Math.round(priceKobo / 100) : 0,
         step,
+        selectedPet,
+        groomingDate,
+        groomingSlot,
+        daycareMode,
+        daycareStartDate,
+        daycareEndDate,
+        boardingCheckIn,
+        boardingCheckOut,
       };
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(context));
     }
-  }, [service, species, dogSize, groomingPackage, getPriceKobo, step]);
+  }, [
+    service,
+    species,
+    dogSize,
+    groomingPackage,
+    getPriceKobo,
+    step,
+    selectedPet,
+    groomingDate,
+    groomingSlot,
+    daycareMode,
+    daycareStartDate,
+    daycareEndDate,
+    boardingCheckIn,
+    boardingCheckOut,
+  ]);
 
   // Handle service selection (Step 2 -> Step 3)
   const handleSelectService = (selected: ServiceType) => {
@@ -1120,6 +1177,7 @@ export default function BookingPage() {
         customerId: data.user.customerId,
         name: data.user.name || signInEmail.trim().split('@')[0],
         email: data.user.email,
+        phone: data.user.phone ?? null,
         role: data.user.role,
       };
       activeUserIdRef.current = loggedUser.id ?? null;
@@ -1394,15 +1452,12 @@ export default function BookingPage() {
       return;
     }
 
-    let parsedWeight: number | undefined = undefined;
-    if (newPetWeight.trim()) {
-      const w = Number(newPetWeight.trim());
-      if (isNaN(w) || w <= 0 || w > 150) {
-        setSavePetError('Weight must be a valid number between 0.1 and 150 kg.');
-        return;
-      }
-      parsedWeight = Math.round(w * 10) / 10;
+    const weightCheck = parseOptionalPetWeight(newPetWeight);
+    if (!weightCheck.ok) {
+      setSavePetError(weightCheck.error);
+      return;
     }
+    const parsedWeight = weightCheck.value ?? undefined;
 
     setSavingPet(true);
     const { user: verifiedUser, accountChanged } = await revalidateSession();
@@ -1445,6 +1500,8 @@ export default function BookingPage() {
       setSavePetError('Network error while saving pet. Please try again.');
     }
   };
+
+  const hasValidPhone = Boolean(user?.phone && isValidNigerianPhone(user.phone));
 
   return (
     <div className="min-h-screen bg-background text-on-background flex flex-col font-sans selection:bg-primary-container selection:text-on-primary-container">
@@ -2848,6 +2905,23 @@ export default function BookingPage() {
               </div>
             </div>
 
+            {!hasValidPhone && (
+              <div className="p-4 rounded-2xl bg-warning-container border border-warning/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5 text-xs text-on-warning-container">
+                  <p className="font-bold">Nigerian Phone Number Required Before Booking</p>
+                  <p>
+                    Add a valid Nigerian phone number (070, 080, 081, 090, 091, or +234) in My Profile so our Victoria Island reception can contact you.
+                  </p>
+                </div>
+                <Link
+                  href="/dashboard/profile?returnUrl=%2Fbook"
+                  className="type-label-medium inline-flex items-center justify-center px-4 py-2 rounded-full bg-primary text-on-primary shadow-soft hover:brightness-105 shrink-0"
+                >
+                  Add Phone in My Profile →
+                </Link>
+              </div>
+            )}
+
             {/* Preserved Booking Summary Card */}
             <div className="bg-surface rounded-2xl border border-outline-variant p-6 space-y-4 shadow-soft">
               <div className="flex items-center justify-between pb-1">
@@ -2958,7 +3032,19 @@ export default function BookingPage() {
                 ) : (
                   pets.map((pet) => {
                     const isSelected = selectedPet === pet.id;
-                    const tier = pet.species === 'DOG' && pet.weightKg !== null ? getDogSizeTier(pet.weightKg) : null;
+                    const tierRaw =
+                      pet.species === 'DOG' && pet.weightKg !== null
+                        ? calculateDogSizeTier(pet.weightKg)
+                        : null;
+                    const tier =
+                      tierRaw === 'SMALL'
+                        ? 'Small'
+                        : tierRaw === 'MEDIUM'
+                        ? 'Medium'
+                        : tierRaw === 'LARGE'
+                        ? 'Large'
+                        : null;
+                    const missingDogWeight = pet.species === 'DOG' && tier === null;
                     const details: string[] = [];
                     if (pet.breed) details.push(pet.breed);
                     if (pet.weightKg !== null) {
@@ -2974,31 +3060,47 @@ export default function BookingPage() {
                           setSelectedPet(pet.id);
                           syncSelectionWithPet(pet);
                         }}
-                        className={`cursor-pointer p-4 rounded-xl border flex items-center justify-between transition-all ${
+                        className={`cursor-pointer p-4 rounded-xl border flex items-center justify-between gap-3 transition-all ${
                           isSelected
                             ? 'border-primary bg-primary-container/40 ring-1 ring-primary'
                             : 'border-outline-variant hover:border-outline'
                         }`}
                       >
-                        <div className="flex items-center gap-3">
-                          <span className="text-2xl" role="img" aria-label={pet.species}>
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="text-2xl shrink-0" role="img" aria-label={pet.species}>
                             {pet.species === 'CAT' ? '🐱' : '🐕'}
                           </span>
-                          <div>
-                            <div className="font-bold text-sm text-on-surface">{pet.name}</div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-sm text-on-surface">{pet.name}</span>
+                              {missingDogWeight && (
+                                <span className="px-2 py-0.5 rounded-full bg-warning-container text-on-warning-container text-[10px] font-bold">
+                                  Weight needed for grooming
+                                </span>
+                              )}
+                            </div>
                             <div className="text-xs text-on-surface-variant">{subtitle}</div>
                           </div>
                         </div>
-                        <input
-                          type="radio"
-                          name="pet_select"
-                          checked={isSelected}
-                          onChange={() => {
-                            setSelectedPet(pet.id);
-                            syncSelectionWithPet(pet);
-                          }}
-                          className="accent-primary"
-                        />
+                        <div className="flex items-center gap-3 shrink-0">
+                          <Link
+                            href={`/dashboard/pets?edit=${encodeURIComponent(pet.id)}&returnUrl=%2Fbook`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-xs font-bold text-primary hover:underline"
+                          >
+                            {missingDogWeight ? 'Add Weight' : 'Edit'}
+                          </Link>
+                          <input
+                            type="radio"
+                            name="pet_select"
+                            checked={isSelected}
+                            onChange={() => {
+                              setSelectedPet(pet.id);
+                              syncSelectionWithPet(pet);
+                            }}
+                            className="accent-primary"
+                          />
+                        </div>
                       </div>
                     );
                   })
@@ -3076,8 +3178,8 @@ export default function BookingPage() {
                         <input
                           type="number"
                           step="0.1"
-                          min="0.1"
-                          max="150"
+                          min={MIN_PET_WEIGHT_KG}
+                          max={MAX_PET_WEIGHT_KG}
                           value={newPetWeight}
                           onChange={(e) => setNewPetWeight(e.target.value)}
                           placeholder="e.g. 18.5"
@@ -3263,12 +3365,35 @@ export default function BookingPage() {
                   </div>
 
                   {missingDogWeight && (
-                    <div className="p-4 bg-error-container/30 border border-error rounded-xl text-xs space-y-1">
+                    <div className="p-4 bg-error-container/30 border border-error rounded-xl text-xs space-y-2">
                       <p className="font-bold text-error">Dog Weight Required (BR-003, FR-005)</p>
                       <p className="text-on-surface-variant">
-                        Dog grooming prices require an accurate weight to determine size tier (Small &lt;10kg, Medium 10–25kg, Large &gt;25kg).
-                        Please return to Pet Selection and edit or add your dog with weight.
+                        Dog grooming prices require an accurate weight ({MIN_PET_WEIGHT_KG}–{MAX_PET_WEIGHT_KG} kg) to determine size tier (Small &lt;10kg, Medium 10–25kg, Large &gt;25kg).
                       </p>
+                      <Link
+                        href={
+                          activePet
+                            ? `/dashboard/pets?edit=${encodeURIComponent(activePet.id)}&returnUrl=%2Fbook`
+                            : '/dashboard/pets?returnUrl=%2Fbook'
+                        }
+                        className="inline-flex items-center gap-1.5 font-bold text-primary hover:underline"
+                      >
+                        Edit {activePet?.name || 'Dog'} Weight in My Pets →
+                      </Link>
+                    </div>
+                  )}
+
+                  {!hasValidPhone && (
+                    <div className="p-4 bg-warning-container border border-warning/40 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <span className="font-semibold text-on-warning-container">
+                        A valid Nigerian phone number is required before proceeding to booking review.
+                      </span>
+                      <Link
+                        href="/dashboard/profile?returnUrl=%2Fbook"
+                        className="font-bold text-primary hover:underline shrink-0"
+                      >
+                        Add Phone in My Profile →
+                      </Link>
                     </div>
                   )}
 
@@ -3423,6 +3548,7 @@ export default function BookingPage() {
                     <button
                       type="button"
                       disabled={
+                        !hasValidPhone ||
                         loadingReview ||
                         loadingPricing ||
                         !priceResult ||
@@ -3638,6 +3764,20 @@ export default function BookingPage() {
                     </div>
                   )}
 
+                  {!hasValidPhone && (
+                    <div className="p-4 bg-warning-container border border-warning/40 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <span className="font-semibold text-on-warning-container">
+                        A valid Nigerian phone number is required before proceeding to booking review.
+                      </span>
+                      <Link
+                        href="/dashboard/profile?returnUrl=%2Fbook"
+                        className="font-bold text-primary hover:underline shrink-0"
+                      >
+                        Add Phone in My Profile →
+                      </Link>
+                    </div>
+                  )}
+
                   {/* Actions */}
                   <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <button
@@ -3649,7 +3789,7 @@ export default function BookingPage() {
                     </button>
                     <button
                       type="button"
-                      disabled={loadingReview || loadingPricing || !priceResult || !isDateRangeValid || loadingDaycareAvail || !isAvailable}
+                      disabled={!hasValidPhone || loadingReview || loadingPricing || !priceResult || !isDateRangeValid || loadingDaycareAvail || !isAvailable}
                       onClick={handleProceedToReview}
                       className="w-full sm:w-auto type-label-large inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-6 py-3 rounded-full shadow-soft hover:shadow-medium transition-all disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
@@ -3821,6 +3961,20 @@ export default function BookingPage() {
                     </div>
                   )}
 
+                  {!hasValidPhone && (
+                    <div className="p-4 bg-warning-container border border-warning/40 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <span className="font-semibold text-on-warning-container">
+                        A valid Nigerian phone number is required before proceeding to booking review.
+                      </span>
+                      <Link
+                        href="/dashboard/profile?returnUrl=%2Fbook"
+                        className="font-bold text-primary hover:underline shrink-0"
+                      >
+                        Add Phone in My Profile →
+                      </Link>
+                    </div>
+                  )}
+
                   {/* Actions */}
                   <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <button
@@ -3832,7 +3986,7 @@ export default function BookingPage() {
                     </button>
                     <button
                       type="button"
-                      disabled={loadingReview || loadingPricing || !priceResult || !isStayValid || loadingBoardingAvail || !isAvailable}
+                      disabled={!hasValidPhone || loadingReview || loadingPricing || !priceResult || !isStayValid || loadingBoardingAvail || !isAvailable}
                       onClick={handleProceedToReview}
                       className="w-full sm:w-auto type-label-large inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-6 py-3 rounded-full shadow-soft hover:shadow-medium transition-all disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >

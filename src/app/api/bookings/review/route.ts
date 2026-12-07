@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { requireUser } from '@/lib/auth';
+import { requireUser, verifySameOrigin } from '@/lib/auth';
+import { isValidNigerianPhone } from '@/lib/validations/profile';
 import { calculateDogSizeTier, PricingError } from '@/lib/pricing';
 import { calculateBookingPriceFromDb } from '@/lib/pricing-server';
 import {
@@ -17,12 +18,36 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   try {
+    if (!verifySameOrigin(request)) {
+      return NextResponse.json(
+        { error: 'Cross-origin requests are not permitted' },
+        { status: 403 }
+      );
+    }
+
     // 1. Authenticate user
     const user = await requireUser();
     if (!user) {
       return NextResponse.json(
         { error: 'Authentication required to review bookings' },
         { status: 401 }
+      );
+    }
+
+    if (user.role !== 'CUSTOMER') {
+      return NextResponse.json(
+        { error: 'Customer account required to review bookings' },
+        { status: 403 }
+      );
+    }
+
+    if (!user.phone || !isValidNigerianPhone(user.phone)) {
+      return NextResponse.json(
+        {
+          error: 'A valid Nigerian phone number is required on your profile before booking.',
+          code: 'PHONE_REQUIRED',
+        },
+        { status: 400 }
       );
     }
 
