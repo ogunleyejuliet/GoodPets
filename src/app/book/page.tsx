@@ -41,7 +41,6 @@ import {
   MAX_PET_WEIGHT_KG,
   parseOptionalPetWeight,
 } from '@/lib/validations/pet';
-import { isValidNigerianPhone } from '@/lib/validations/profile';
 
 // Service types supported by Good Pets
 type ServiceType = 'grooming' | 'daycare' | 'boarding';
@@ -401,14 +400,6 @@ export default function BookingPage() {
       return;
     }
 
-    if (!verifiedUser.phone || !isValidNigerianPhone(verifiedUser.phone)) {
-      setReviewError(
-        'A valid Nigerian phone number is required before booking. Please update your profile first.'
-      );
-      setLoadingReview(false);
-      return;
-    }
-
     const activePet = pets.find((p) => p.id === selectedPet);
     const effectivePackage =
       service === 'grooming' && activePet?.species === 'CAT' && groomingPackage === 'premium'
@@ -466,14 +457,6 @@ export default function BookingPage() {
 
     const { user: verifiedUser, accountChanged } = await revalidateSession();
     if (!verifiedUser || accountChanged) {
-      setCreatingBooking(false);
-      return;
-    }
-
-    if (!verifiedUser.phone || !isValidNigerianPhone(verifiedUser.phone)) {
-      setCreateBookingError(
-        'A valid Nigerian phone number is required before creating a booking. Please add your phone number in My Profile.'
-      );
       setCreatingBooking(false);
       return;
     }
@@ -1500,8 +1483,6 @@ export default function BookingPage() {
       setSavePetError('Network error while saving pet. Please try again.');
     }
   };
-
-  const hasValidPhone = Boolean(user?.phone && isValidNigerianPhone(user.phone));
 
   return (
     <div className="min-h-screen bg-background text-on-background flex flex-col font-sans selection:bg-primary-container selection:text-on-primary-container">
@@ -2905,23 +2886,6 @@ export default function BookingPage() {
               </div>
             </div>
 
-            {!hasValidPhone && (
-              <div className="p-4 rounded-2xl bg-warning-container border border-warning/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-0.5 text-xs text-on-warning-container">
-                  <p className="font-bold">Nigerian Phone Number Required Before Booking</p>
-                  <p>
-                    Add a valid Nigerian phone number (070, 080, 081, 090, 091, or +234) in My Profile so our Victoria Island reception can contact you.
-                  </p>
-                </div>
-                <Link
-                  href="/dashboard/profile?returnUrl=%2Fbook"
-                  className="type-label-medium inline-flex items-center justify-center px-4 py-2 rounded-full bg-primary text-on-primary shadow-soft hover:brightness-105 shrink-0"
-                >
-                  Add Phone in My Profile →
-                </Link>
-              </div>
-            )}
-
             {/* Preserved Booking Summary Card */}
             <div className="bg-surface rounded-2xl border border-outline-variant p-6 space-y-4 shadow-soft">
               <div className="flex items-center justify-between pb-1">
@@ -3383,20 +3347,6 @@ export default function BookingPage() {
                     </div>
                   )}
 
-                  {!hasValidPhone && (
-                    <div className="p-4 bg-warning-container border border-warning/40 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <span className="font-semibold text-on-warning-container">
-                        A valid Nigerian phone number is required before proceeding to booking review.
-                      </span>
-                      <Link
-                        href="/dashboard/profile?returnUrl=%2Fbook"
-                        className="font-bold text-primary hover:underline shrink-0"
-                      >
-                        Add Phone in My Profile →
-                      </Link>
-                    </div>
-                  )}
-
                   {/* Date Input */}
                   <div className="space-y-2">
                     <label htmlFor="grooming-date" className="type-label-medium font-bold text-on-surface block">
@@ -3548,7 +3498,6 @@ export default function BookingPage() {
                     <button
                       type="button"
                       disabled={
-                        !hasValidPhone ||
                         loadingReview ||
                         loadingPricing ||
                         !priceResult ||
@@ -3764,20 +3713,6 @@ export default function BookingPage() {
                     </div>
                   )}
 
-                  {!hasValidPhone && (
-                    <div className="p-4 bg-warning-container border border-warning/40 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <span className="font-semibold text-on-warning-container">
-                        A valid Nigerian phone number is required before proceeding to booking review.
-                      </span>
-                      <Link
-                        href="/dashboard/profile?returnUrl=%2Fbook"
-                        className="font-bold text-primary hover:underline shrink-0"
-                      >
-                        Add Phone in My Profile →
-                      </Link>
-                    </div>
-                  )}
-
                   {/* Actions */}
                   <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <button
@@ -3789,7 +3724,7 @@ export default function BookingPage() {
                     </button>
                     <button
                       type="button"
-                      disabled={!hasValidPhone || loadingReview || loadingPricing || !priceResult || !isDateRangeValid || loadingDaycareAvail || !isAvailable}
+                      disabled={loadingReview || loadingPricing || !priceResult || !isDateRangeValid || loadingDaycareAvail || !isAvailable}
                       onClick={handleProceedToReview}
                       className="w-full sm:w-auto type-label-large inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-6 py-3 rounded-full shadow-soft hover:shadow-medium transition-all disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
@@ -3961,20 +3896,6 @@ export default function BookingPage() {
                     </div>
                   )}
 
-                  {!hasValidPhone && (
-                    <div className="p-4 bg-warning-container border border-warning/40 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <span className="font-semibold text-on-warning-container">
-                        A valid Nigerian phone number is required before proceeding to booking review.
-                      </span>
-                      <Link
-                        href="/dashboard/profile?returnUrl=%2Fbook"
-                        className="font-bold text-primary hover:underline shrink-0"
-                      >
-                        Add Phone in My Profile →
-                      </Link>
-                    </div>
-                  )}
-
                   {/* Actions */}
                   <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <button
@@ -3986,7 +3907,7 @@ export default function BookingPage() {
                     </button>
                     <button
                       type="button"
-                      disabled={!hasValidPhone || loadingReview || loadingPricing || !priceResult || !isStayValid || loadingBoardingAvail || !isAvailable}
+                      disabled={loadingReview || loadingPricing || !priceResult || !isStayValid || loadingBoardingAvail || !isAvailable}
                       onClick={handleProceedToReview}
                       className="w-full sm:w-auto type-label-large inline-flex items-center justify-center gap-2 bg-primary text-on-primary hover:brightness-105 active:scale-[0.98] px-6 py-3 rounded-full shadow-soft hover:shadow-medium transition-all disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >

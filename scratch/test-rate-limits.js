@@ -311,6 +311,7 @@ async function runUnitTests() {
       getSessionCookieOptions: (maxAge = 30 * 24 * 60 * 60) => ({ name: 'goodpets_session', httpOnly: true, path: '/', maxAge }),
       generateRandomCustomerId: () => '7391',
       requireUser: async () => mockAuthUser,
+      verifySameOrigin: () => true,
     },
     '@/lib/capacity': {
       createBookingWithCapacityHold: async (args) => mockCapacityHoldBehavior(args),

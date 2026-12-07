@@ -196,12 +196,16 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    const updateData: { name: string; phone?: string | null } = {
+      name: parsed.data.name,
+    };
+    if (parsed.data.phone !== undefined) {
+      updateData.phone = parsed.data.phone;
+    }
+
     const updated = await prisma.user.update({
       where: { id: user.id },
-      data: {
-        name: parsed.data.name,
-        phone: parsed.data.phone,
-      },
+      data: updateData,
       select: {
         id: true,
         customerId: true,

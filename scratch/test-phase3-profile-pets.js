@@ -700,52 +700,37 @@ async function runSuite() {
     }
   });
 
-  await testCase('2.2 Customer cannot create booking or allocate capacity hold when phone is missing', async () => {
+  await testCase('2.2 Customer without a phone number can complete booking review and create a booking', async () => {
     activeCookieToken = tokens.cust_a; // Alice currently has phone: null
-    const capCountBefore = db.capacityUnits.length;
-    const bookingCountBefore = db.bookings.length;
+    const futureDate = new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
 
     const revRes = await bookingsReviewApi.POST(
       makeRequest('/api/bookings/review', 'POST', {
         petId: 'pet_a_booked',
         serviceType: 'DAYCARE',
         daycareMode: 'single',
-        daycareStartDate: '2026-12-20',
+        daycareStartDate: futureDate,
       })
     );
-    assert.strictEqual(revRes.status, 400);
-    assert.strictEqual((await revRes.json()).code, 'PHONE_REQUIRED');
+    assert.strictEqual(revRes.status, 200);
+    const revJson = await revRes.json();
+    assert.strictEqual(revJson.success, true);
 
     const bkRes = await bookingsApi.POST(
       makeRequest('/api/bookings', 'POST', {
-        idempotencyKey: 'idem_no_phone',
+        idempotencyKey: 'idem_no_phone_allowed',
         petId: 'pet_a_booked',
         serviceType: 'DAYCARE',
         daycareMode: 'single',
-        daycareStartDate: '2026-12-20',
+        daycareStartDate: futureDate,
       })
     );
-    assert.strictEqual(bkRes.status, 400);
-    assert.strictEqual((await bkRes.json()).code, 'PHONE_REQUIRED');
-
-    await assert.rejects(
-      () =>
-        capacityMod.createBookingWithCapacityHold({
-          customerId: 'cust_a',
-          idempotencyKey: 'idem_direct_no_phone',
-          petId: 'pet_a_booked',
-          serviceType: 'DAYCARE',
-          daycareMode: 'single',
-          daycareStartDate: '2026-12-20',
-        }),
-      (err) => err.code === 'PHONE_REQUIRED' && err.statusCode === 400
-    );
-
-    assert.strictEqual(db.capacityUnits.length, capCountBefore, 'No capacity unit created without phone');
-    assert.strictEqual(db.bookings.length, bookingCountBefore, 'No booking created without phone');
+    assert.strictEqual(bkRes.status, 201);
+    const bkJson = await bkRes.json();
+    assert.strictEqual(bkJson.success, true);
   });
 
-  await testCase('2.3 Profile GET/PATCH updates name & normalized phone, rejects protected/invalid fields, and isolates customers', async () => {
+  await testCase('2.3 Profile GET/PATCH updates name, allows optional empty phone, validates Nigerian phone, rejects protected fields, and isolates customers', async () => {
     activeCookieToken = tokens.cust_a;
     const getRes = await profileApi.GET();
     assert.strictEqual(getRes.status, 200);
@@ -764,11 +749,19 @@ async function runSuite() {
       assert.strictEqual(badRes.status, 400);
     }
 
-    // Reject single-char name & foreign phone
+    // Reject single-char name & foreign/invalid phone
     assert.strictEqual((await profileApi.PATCH(makeRequest('/api/profile', 'PATCH', { name: 'A', phone: '08031234567' }))).status, 400);
     assert.strictEqual((await profileApi.PATCH(makeRequest('/api/profile', 'PATCH', { name: 'Alice', phone: '+14155551234' }))).status, 400);
+    assert.strictEqual((await profileApi.PATCH(makeRequest('/api/profile', 'PATCH', { name: 'Alice', phone: '080123' }))).status, 400);
 
-    // Valid single-word name (2-100 chars) + Nigerian local phone
+    // Empty / blank phone is allowed and saves phone as null
+    const emptyPhoneRes = await profileApi.PATCH(
+      makeRequest('/api/profile', 'PATCH', { name: 'Alice', phone: '' })
+    );
+    assert.strictEqual(emptyPhoneRes.status, 200);
+    assert.strictEqual((await emptyPhoneRes.json()).profile.phone, null);
+
+    // Valid single-word name (2-100 chars) + Nigerian local phone normalizes to +234
     const okRes = await profileApi.PATCH(
       makeRequest('/api/profile', 'PATCH', { name: 'Alice', phone: '0803 123 4567' })
     );
@@ -1046,7 +1039,8 @@ async function runSuite() {
     assert.ok(overviewHtml.includes('href="/dashboard/pets"'));
 
     const bookSrc = fs.readFileSync(path.resolve(__dirname, '../src/app/book/page.tsx'), 'utf8');
-    assert.ok(bookSrc.includes('/dashboard/profile?returnUrl=%2Fbook'));
+    assert.ok(!bookSrc.includes('/dashboard/profile?returnUrl=%2Fbook'));
+    assert.ok(!bookSrc.includes('Nigerian Phone Number Required Before Booking'));
     assert.ok(bookSrc.includes('/dashboard/pets?edit='));
     assert.ok(!bookSrc.includes('function getDogSizeTier'));
     assert.ok(bookSrc.includes('calculateDogSizeTier('));

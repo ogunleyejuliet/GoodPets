@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireUser, verifySameOrigin } from '@/lib/auth';
-import { isValidNigerianPhone } from '@/lib/validations/profile';
 import { calculateDogSizeTier, PricingError } from '@/lib/pricing';
 import { calculateBookingPriceFromDb } from '@/lib/pricing-server';
 import {
@@ -38,16 +37,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: 'Customer account required to review bookings' },
         { status: 403 }
-      );
-    }
-
-    if (!user.phone || !isValidNigerianPhone(user.phone)) {
-      return NextResponse.json(
-        {
-          error: 'A valid Nigerian phone number is required on your profile before booking.',
-          code: 'PHONE_REQUIRED',
-        },
-        { status: 400 }
       );
     }
 

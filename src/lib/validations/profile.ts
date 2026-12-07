@@ -110,6 +110,28 @@ export const nigerianPhoneSchema = z
     return res.e164;
   });
 
+export const optionalNigerianPhoneSchema = z
+  .union([z.string(), z.null()])
+  .superRefine((val, ctx) => {
+    if (val === null || val.trim() === '') return;
+    const res = normalizeNigerianPhone(val);
+    if (!res.ok) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: res.error,
+      });
+    }
+  })
+  .transform((val) => {
+    if (val === null || val.trim() === '') return null;
+    const res = normalizeNigerianPhone(val);
+    if (!res.ok) {
+      throw new Error(res.error);
+    }
+    return res.e164;
+  })
+  .optional();
+
 export const PROTECTED_PROFILE_FIELDS = [
   'id',
   'email',
@@ -129,7 +151,7 @@ export const PROTECTED_PROFILE_FIELDS = [
 export const profileUpdateSchema = z
   .object({
     name: profileNameSchema,
-    phone: nigerianPhoneSchema,
+    phone: optionalNigerianPhoneSchema,
   })
   .strict();
 

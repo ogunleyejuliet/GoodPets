@@ -69,13 +69,18 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
       nextErrors.name = nameParsed.error.issues[0]?.message || 'Enter a valid name.';
     }
 
-    const phoneParsed = normalizeNigerianPhone(phone);
-    if (!phoneParsed.ok) {
-      nextErrors.phone = phoneParsed.error;
+    let normalizedPhoneToSave: string | null = null;
+    if (phone.trim() !== '') {
+      const phoneParsed = normalizeNigerianPhone(phone);
+      if (!phoneParsed.ok) {
+        nextErrors.phone = phoneParsed.error;
+      } else {
+        normalizedPhoneToSave = phoneParsed.e164;
+      }
     }
 
     setFieldErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0 || !nameParsed.success || !phoneParsed.ok) {
+    if (Object.keys(nextErrors).length > 0 || !nameParsed.success) {
       return;
     }
 
@@ -86,7 +91,7 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: nameParsed.data,
-          phone: phoneParsed.e164,
+          phone: normalizedPhoneToSave,
         }),
       });
 
@@ -107,7 +112,11 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
       setName(data.profile.name ?? '');
       setPhone(data.profile.phone ?? '');
       setFieldErrors({});
-      setSaveSuccess(`Profile saved. Your contact number is stored as ${data.profile.phone}.`);
+      setSaveSuccess(
+        data.profile.phone
+          ? `Profile saved. Your contact number is stored as ${data.profile.phone}.`
+          : 'Profile saved.'
+      );
       router.refresh();
     } catch {
       setSubmitError('Network error while saving your profile. Please try again.');
@@ -140,18 +149,6 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
           </Link>
         )}
       </section>
-
-      {returnUrl && !profile?.phone && !loading && (
-        <div
-          role="status"
-          className="rounded-2xl bg-warning-container p-4 sm:p-5 shadow-soft text-xs text-on-warning-container space-y-1"
-        >
-          <p className="font-bold">Nigerian Phone Number Required Before Booking</p>
-          <p>
-            Please add a valid Nigerian mobile number (for example, 0803 123 4567 or +2348031234567) below so our Victoria Island reception team can verify arrivals and reach you if needed, then return to complete your booking.
-          </p>
-        </div>
-      )}
 
       {loading ? (
         <div className="bg-surface rounded-2xl p-6 shadow-soft space-y-4">
@@ -240,7 +237,7 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
 
               <div className="space-y-1.5">
                 <label htmlFor="profile-phone" className="type-label-medium font-bold text-on-surface block">
-                  Nigerian Phone Number
+                  Nigerian Phone Number (optional)
                 </label>
                 <input
                   id="profile-phone"
@@ -251,7 +248,6 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
                     setPhone(e.target.value);
                     if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
                   }}
-                  required
                   placeholder="e.g. 0803 123 4567 or +234 803 123 4567"
                   className="w-full px-4 py-3 rounded-xl bg-surface-container-low text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
                 />
@@ -259,7 +255,7 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
                   <p className="text-xs font-semibold text-error">{fieldErrors.phone}</p>
                 ) : (
                   <p className="text-[11px] text-on-surface-variant">
-                    Nigerian numbers only (070, 080, 081, 090, 091, or +234). Required before booking.
+                    Optional. Nigerian numbers only (070, 080, 081, 090, 091, or +234). Leave blank if you prefer not to add one.
                   </p>
                 )}
               </div>
