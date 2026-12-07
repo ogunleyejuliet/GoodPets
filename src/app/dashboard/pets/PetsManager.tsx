@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useToast } from '@/app/ToastProvider';
 import { calculateDogSizeTier } from '@/lib/pricing';
 import {
   DOG_VACCINATION_REMINDER,
@@ -25,6 +26,7 @@ export default function PetsManager({
   returnUrl: string | null;
 }) {
   const router = useRouter();
+  const { showToast } = useToast();
   const [pets, setPets] = useState<SerializedPet[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -41,7 +43,6 @@ export default function PetsManager({
 
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null);
   const [archivingId, setArchivingId] = useState<string | null>(null);
@@ -124,7 +125,6 @@ export default function PetsManager({
   const handleSavePet = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    setStatusMessage(null);
     setActionError(null);
 
     const weightCheck = parseOptionalPetWeight(weightKg);
@@ -164,7 +164,9 @@ export default function PetsManager({
           return;
         }
         closeForm();
-        setStatusMessage(`${data.pet.name} has been added to your pets.`);
+        showToast(`${data.pet.name} has been added to your pets.`, {
+          action: returnUrl ? { label: 'Return to Booking →', href: returnUrl } : undefined,
+        });
         await fetchPets();
         router.refresh();
       } catch {
@@ -209,7 +211,9 @@ export default function PetsManager({
           return;
         }
         closeForm();
-        setStatusMessage(`${data.pet.name}'s profile has been updated.`);
+        showToast(`${data.pet.name}'s profile has been updated.`, {
+          action: returnUrl ? { label: 'Return to Booking →', href: returnUrl } : undefined,
+        });
         await fetchPets();
         router.refresh();
       } catch {
@@ -222,7 +226,6 @@ export default function PetsManager({
 
   const handleArchiveToggle = async (pet: SerializedPet, action: 'archive' | 'unarchive') => {
     setActionError(null);
-    setStatusMessage(null);
     setArchivingId(pet.id);
     try {
       const res = await fetch(`/api/pets/${encodeURIComponent(pet.id)}/${action}`, {
@@ -241,10 +244,22 @@ export default function PetsManager({
       if (editingPet?.id === pet.id) {
         closeForm();
       }
-      setStatusMessage(
+      showToast(
         action === 'archive'
           ? `${pet.name} has been archived and will no longer appear for new bookings. Past booking records remain intact.`
-          : `${pet.name} has been restored to your active pets and can now be selected for bookings.`
+          : `${pet.name} has been restored to your active pets and can now be selected for bookings.`,
+        action === 'archive'
+          ? {
+              action: {
+                label: 'Undo',
+                onClick: () => void handleArchiveToggle(pet, 'unarchive'),
+              },
+            }
+          : {
+              action: returnUrl
+                ? { label: 'Return to Booking →', href: returnUrl }
+                : undefined,
+            }
       );
       await fetchPets();
       router.refresh();
@@ -308,24 +323,7 @@ export default function PetsManager({
         </div>
       </section>
 
-      {/* Feedback Banners */}
-      {statusMessage && (
-        <div
-          role="status"
-          className="rounded-2xl bg-success-container p-4 text-xs text-on-success-container shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-        >
-          <span className="font-semibold">{statusMessage}</span>
-          {returnUrl && (
-            <Link
-              href={returnUrl}
-              className="inline-flex items-center justify-center px-4 py-2 rounded-full bg-primary text-on-primary font-bold shrink-0 hover:brightness-105"
-            >
-              Return to Booking →
-            </Link>
-          )}
-        </div>
-      )}
-
+      {/* Inline Error Alert */}
       {actionError && (
         <div
           role="alert"

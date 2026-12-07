@@ -5,8 +5,10 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getSafeReturnUrl } from '@/lib/auth-validation';
+import { useToast } from '@/app/ToastProvider';
 
 function VerifyEmailContent() {
+  const { showToast } = useToast();
   const searchParams = useSearchParams();
   const emailParam = searchParams.get('email') || '';
   const codeParam = searchParams.get('code') || '';
@@ -24,7 +26,6 @@ function VerifyEmailContent() {
   const [code, setCode] = useState<string>(codeParam.replace(/\D/g, '').slice(0, 6));
   const [loading, setLoading] = useState<boolean>(false);
   const [resending, setResending] = useState<boolean>(false);
-  const [resendNotice, setResendNotice] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState<number>(0);
   const [verified, setVerified] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -43,7 +44,6 @@ function VerifyEmailContent() {
   const handleResendCode = async () => {
     setErrorMsg(null);
     setErrorCode(null);
-    setResendNotice(null);
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -64,10 +64,10 @@ function VerifyEmailContent() {
       const data = await response.json().catch(() => ({}));
 
       if (response.status === 200) {
-        setResendNotice(
+        const resendNotice =
           data.message ||
-            'If an unverified account exists for this email address, a new 6-digit verification code has been sent.'
-        );
+          'If an unverified account exists for this email address, a new 6-digit verification code has been sent.';
+        showToast(resendNotice, { variant: 'info' });
         setResendCooldown(60);
         setResending(false);
         return;
@@ -253,17 +253,6 @@ function VerifyEmailContent() {
                 Enter the six-digit code sent to your email to verify your Good Pets account.
               </p>
             </div>
-
-            {resendNotice && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="bg-primary-container text-on-primary-container p-3.5 rounded-xl text-xs font-semibold flex items-start gap-2.5 border border-primary/20"
-              >
-                <span aria-hidden="true" className="shrink-0 mt-0.5">ℹ️</span>
-                <div>{resendNotice}</div>
-              </div>
-            )}
 
             {errorMsg && (
               <div

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useToast } from '@/app/ToastProvider';
 
 const AUTH_STORAGE_KEY = 'goodpets_customer_session';
 
@@ -137,10 +138,10 @@ export default function DashboardShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { showToast } = useToast();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
-  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const checkingSessionRef = useRef(false);
 
   const isOverviewActive = pathname === '/dashboard';
@@ -189,7 +190,9 @@ export default function DashboardShell({
         const data = await res.json().catch(() => null);
         const latestUserId = data?.overview?.profile?.id;
         if (latestUserId && latestUserId !== customer.id) {
-          setSessionNotice('Active account updated. Refreshing your dashboard overview.');
+          showToast('Active account updated. Refreshing your dashboard overview.', {
+            variant: 'info',
+          });
           router.refresh();
         }
       }
@@ -198,7 +201,7 @@ export default function DashboardShell({
     } finally {
       checkingSessionRef.current = false;
     }
-  }, [customer.id, router]);
+  }, [customer.id, router, showToast]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -493,15 +496,6 @@ export default function DashboardShell({
             >
               Dismiss
             </button>
-          </div>
-        )}
-
-        {sessionNotice && (
-          <div
-            role="status"
-            className="mb-6 p-4 rounded-2xl bg-primary-container text-xs text-on-primary-container font-medium shadow-soft"
-          >
-            {sessionNotice}
           </div>
         )}
 

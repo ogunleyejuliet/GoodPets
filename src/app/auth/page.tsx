@@ -4,6 +4,7 @@ import React, { useState, Suspense } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
+import { useToast } from '@/app/ToastProvider';
 import {
   validateRequired,
   validateFullName,
@@ -79,6 +80,7 @@ function EyeOffIcon({ className = 'w-5 h-5 text-on-surface-variant' }: { classNa
 }
 
 function AuthContent() {
+  const { showToast } = useToast();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -114,7 +116,6 @@ function AuthContent() {
   const [loginErrors, setLoginErrors] = useState<{ email?: string; customerId?: string; password?: string }>({});
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginServerError, setLoginServerError] = useState<string | null>(null);
-  const [loginSuccessMsg, setLoginSuccessMsg] = useState<string | null>(null);
 
   const handleLoginEmailBlur = () => {
     const err = validateRequired(loginEmail);
@@ -177,7 +178,6 @@ function AuthContent() {
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginServerError(null);
-    setLoginSuccessMsg(null);
 
     const errors: { email?: string; customerId?: string; password?: string } = {};
     const emailErr = validateEmail(loginEmail);
@@ -247,7 +247,7 @@ function AuthContent() {
         sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
       }
 
-      setLoginSuccessMsg('Signed in successfully! Redirecting...');
+      showToast('Signed in successfully! Redirecting...');
       setTimeout(() => {
         router.push(returnUrl);
       }, 600);
@@ -277,7 +277,6 @@ function AuthContent() {
   }>({});
   const [signUpLoading, setSignUpLoading] = useState(false);
   const [signUpServerError, setSignUpServerError] = useState<string | null>(null);
-  const [signUpSuccessMsg, setSignUpSuccessMsg] = useState<string | null>(null);
   const [signUpVerificationPending, setSignUpVerificationPending] = useState(false);
   const [signUpRegisteredEmail, setSignUpRegisteredEmail] = useState('');
 
@@ -401,7 +400,6 @@ function AuthContent() {
   const handleSignUpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSignUpServerError(null);
-    setSignUpSuccessMsg(null);
 
     const errors: typeof signUpErrors = {};
     const nameErr = validateFullName(signUpName);
@@ -453,7 +451,6 @@ function AuthContent() {
       setSignUpVerificationPending(true);
       setSignUpRegisteredEmail(signUpEmail.trim().toLowerCase());
       setSignUpServerError(null);
-      setSignUpSuccessMsg(null);
     } catch {
       setSignUpLoading(false);
       setSignUpServerError('Unable to connect to the server. Please check your connection and try again.');
@@ -475,7 +472,6 @@ function AuthContent() {
   const [showResetNewPassword, setShowResetNewPassword] = useState(false);
   const [showResetConfirmPassword, setShowResetConfirmPassword] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
-  const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetFieldErrors, setResetFieldErrors] = useState<{
     email?: string;
@@ -495,7 +491,6 @@ function AuthContent() {
 
     setResetLoading(true);
     setResetError(null);
-    setResetNotice(null);
 
     try {
       const res = await fetch('/api/auth/password-reset/request', {
@@ -516,9 +511,10 @@ function AuthContent() {
       }
 
       setResetEmail(trimmed);
-      setResetNotice(
+      showToast(
         data.message ||
-          'If an active account exists for this email address, a 6-digit password reset code has been sent.'
+          'If an active account exists for this email address, a 6-digit password reset code has been sent.',
+        { variant: 'info' }
       );
       setResetStep('complete');
     } catch {
@@ -596,7 +592,7 @@ function AuthContent() {
       setResetNewPassword('');
       setResetConfirmPassword('');
       setResetCode('');
-      setResetNotice(
+      showToast(
         data.message ||
           'Your password has been reset and all active sessions have been signed out. Please sign in with your new password.'
       );
@@ -679,16 +675,6 @@ function AuthContent() {
             ========================================================================= */}
         {activeMode === 'login' && (
           <div className="space-y-4">
-            {loginSuccessMsg && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="bg-success-container text-on-success-container p-3.5 rounded-xl text-xs font-semibold flex items-center gap-2"
-              >
-                <span aria-hidden="true">✓</span>
-                <span>{loginSuccessMsg}</span>
-              </div>
-            )}
             {loginServerError && (
               <div
                 role="alert"
@@ -793,7 +779,6 @@ function AuthContent() {
                     onClick={() => {
                       setResetStep('request');
                       setResetError(null);
-                      setResetNotice(null);
                       setResetCode('');
                       setResetNewPassword('');
                       setResetConfirmPassword('');
@@ -962,16 +947,6 @@ function AuthContent() {
             </div>
           ) : (
           <div className="space-y-4">
-            {signUpSuccessMsg && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="bg-success-container text-on-success-container p-3.5 rounded-xl text-xs font-semibold flex items-center gap-2"
-              >
-                <span aria-hidden="true">✓</span>
-                <span>{signUpSuccessMsg}</span>
-              </div>
-            )}
             {signUpServerError && (
               <div
                 role="alert"
@@ -1269,16 +1244,6 @@ function AuthContent() {
             ========================================================================= */}
         {activeMode === 'reset' && (
           <div className="space-y-4">
-            {resetNotice && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="bg-success-container/70 border border-primary/30 text-on-success-container p-4 rounded-xl text-xs font-semibold leading-relaxed"
-              >
-                {resetNotice}
-              </div>
-            )}
-
             {resetError && (
               <div
                 role="alert"

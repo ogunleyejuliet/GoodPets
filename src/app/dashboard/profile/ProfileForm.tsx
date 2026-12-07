@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useToast } from '@/app/ToastProvider';
 import {
   normalizeNigerianPhone,
   profileNameSchema,
@@ -19,6 +20,7 @@ interface ProfileRecord {
 
 export default function ProfileForm({ returnUrl }: { returnUrl: string | null }) {
   const router = useRouter();
+  const { showToast } = useToast();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [profile, setProfile] = useState<ProfileRecord | null>(null);
@@ -27,7 +29,6 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
   const [phone, setPhone] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; phone?: string }>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const loadProfile = useCallback(async () => {
@@ -61,7 +62,6 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
-    setSaveSuccess(null);
 
     const nextErrors: { name?: string; phone?: string } = {};
     const nameParsed = profileNameSchema.safeParse(name);
@@ -112,10 +112,13 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
       setName(data.profile.name ?? '');
       setPhone(data.profile.phone ?? '');
       setFieldErrors({});
-      setSaveSuccess(
+      showToast(
         data.profile.phone
           ? `Profile saved. Your contact number is stored as ${data.profile.phone}.`
-          : 'Profile saved.'
+          : 'Profile saved.',
+        {
+          action: returnUrl ? { label: 'Continue Booking →', href: returnUrl } : undefined,
+        }
       );
       router.refresh();
     } catch {
@@ -179,23 +182,6 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
                 Nigerian local numbers (070, 080, 081, 090, 091) are automatically normalized to +234 format.
               </p>
             </div>
-
-            {saveSuccess && (
-              <div
-                role="status"
-                className="rounded-xl bg-success-container p-4 text-xs text-on-success-container flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <span className="font-semibold">{saveSuccess}</span>
-                {returnUrl && (
-                  <Link
-                    href={returnUrl}
-                    className="inline-flex items-center justify-center px-4 py-2 rounded-full bg-primary text-on-primary font-bold shrink-0 hover:brightness-105"
-                  >
-                    Continue Booking →
-                  </Link>
-                )}
-              </div>
-            )}
 
             {submitError && (
               <div

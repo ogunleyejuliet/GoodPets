@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useToast } from '@/app/ToastProvider';
 import {
   validateRequired,
   validateFullName,
@@ -139,6 +140,7 @@ function EyeOffIcon({ className = 'w-5 h-5 text-on-surface-variant' }: { classNa
 }
 
 export default function BookingPage() {
+  const { showToast } = useToast();
   // Step in the flow:
   // 1 = Choose a Service
   // 2 = Service-Specific Options
@@ -154,7 +156,6 @@ export default function BookingPage() {
 
   // Authentication state
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState<boolean>(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const activeUserIdRef = useRef<string | null>(null);
@@ -164,7 +165,6 @@ export default function BookingPage() {
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [authLoading, setAuthLoading] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [authSuccessMsg, setAuthSuccessMsg] = useState<string | null>(null);
   const [bookSignUpVerificationPending, setBookSignUpVerificationPending] = useState(false);
   const [bookSignUpRegisteredEmail, setBookSignUpRegisteredEmail] = useState('');
 
@@ -344,8 +344,9 @@ export default function BookingPage() {
         if (accountChanged) {
           resetUserScopedBookingState();
           setSignOutError(null);
-          setSessionNotice(
-            `Active account changed to ${authUser.name}. Your previous pet selection and booking details were cleared—please review your pet and booking details before continuing.`
+          showToast(
+            `Active account changed to ${authUser.name}. Your previous pet selection and booking details were cleared—please review before continuing.`,
+            { variant: 'warning' }
           );
           if (stepRef.current >= 4) {
             setStep(4);
@@ -368,9 +369,9 @@ export default function BookingPage() {
       if (sessionLost) {
         resetUserScopedBookingState();
         setSignOutError(null);
-        setSessionNotice(
-          'Your previous session is no longer active. Please sign in to continue.'
-        );
+        showToast('Your previous session is no longer active. Please sign in to continue.', {
+          variant: 'warning',
+        });
         if (stepRef.current >= 4) {
           setAuthMode('signin');
           setStep(3);
@@ -1104,7 +1105,6 @@ export default function BookingPage() {
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    setAuthSuccessMsg(null);
 
     const errors: { email?: string; customerId?: string; password?: string } = {};
     const emailErr = validateEmail(signInEmail);
@@ -1164,13 +1164,12 @@ export default function BookingPage() {
         role: data.user.role,
       };
       activeUserIdRef.current = loggedUser.id ?? null;
-      setSessionNotice(null);
       setSignOutError(null);
       setUser(loggedUser);
       if (typeof window !== 'undefined') {
         sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
       }
-      setAuthSuccessMsg('Signed in successfully! Returning to your booking...');
+      showToast('Signed in successfully! Returning to your booking...');
       setTimeout(() => {
         setStep(4);
       }, 700);
@@ -1303,7 +1302,6 @@ export default function BookingPage() {
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    setAuthSuccessMsg(null);
 
     const errors: {
       name?: string;
@@ -1365,7 +1363,6 @@ export default function BookingPage() {
       setBookSignUpVerificationPending(true);
       setBookSignUpRegisteredEmail(signUpEmail.trim().toLowerCase());
       setAuthError(null);
-      setAuthSuccessMsg(null);
     } catch {
       setAuthLoading(false);
       setAuthError('Unable to connect to the server. Please check your connection and try again.');
@@ -1403,7 +1400,6 @@ export default function BookingPage() {
       authCheckSeqRef.current += 1;
       activeUserIdRef.current = null;
       setUser(null);
-      setSessionNotice(null);
       setSignOutError(null);
       resetUserScopedBookingState();
       setStep(3); // Return to auth gate upon confirmed sign-out
@@ -1589,25 +1585,6 @@ export default function BookingPage() {
                 Dismiss
               </button>
             </div>
-          </div>
-        )}
-
-        {sessionNotice && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="mb-6 p-4 rounded-xl border border-amber-300 bg-amber-50 text-amber-950 flex items-start justify-between gap-4 shadow-sm"
-          >
-            <div className="text-sm font-medium leading-relaxed">
-              <strong className="font-bold">Session updated:</strong> {sessionNotice}
-            </div>
-            <button
-              type="button"
-              onClick={() => setSessionNotice(null)}
-              className="text-xs font-bold text-amber-900 hover:underline shrink-0"
-            >
-              Dismiss
-            </button>
           </div>
         )}
 
@@ -2328,7 +2305,6 @@ export default function BookingPage() {
                   setAuthMode('signin');
                   setBookSignUpVerificationPending(false);
                   setAuthError(null);
-                  setAuthSuccessMsg(null);
                 }}
                 aria-pressed={authMode === 'signin'}
                 className={`flex-1 py-2 text-xs sm:text-sm font-bold rounded-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${
@@ -2344,7 +2320,6 @@ export default function BookingPage() {
                 onClick={() => {
                   setAuthMode('signup');
                   setAuthError(null);
-                  setAuthSuccessMsg(null);
                 }}
                 aria-pressed={authMode === 'signup'}
                 className={`flex-1 py-2 text-xs sm:text-sm font-bold rounded-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${
@@ -2357,17 +2332,7 @@ export default function BookingPage() {
               </button>
             </div>
 
-            {/* Success or Error messages */}
-            {authSuccessMsg && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="bg-success-container text-on-success-container p-3.5 rounded-xl text-xs font-semibold flex items-center gap-2"
-              >
-                <span aria-hidden="true">✓</span>
-                <span>{authSuccessMsg}</span>
-              </div>
-            )}
+            {/* Error messages */}
             {authError && (
               <div
                 role="alert"
@@ -2443,7 +2408,6 @@ export default function BookingPage() {
                       setBookSignUpVerificationPending(false);
                       setSignInEmail(bookSignUpRegisteredEmail);
                       setAuthError(null);
-                      setAuthSuccessMsg(null);
                     }}
                     className="type-label-large w-full inline-flex items-center justify-center gap-2 bg-surface-container-high text-on-surface hover:bg-surface-container-highest px-6 py-3 rounded-full border border-outline-variant transition-all text-center cursor-pointer"
                   >
