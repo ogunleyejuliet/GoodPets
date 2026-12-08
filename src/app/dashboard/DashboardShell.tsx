@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useToast } from '@/app/ToastProvider';
+import { ACCOUNT_DELETION_LOCK_EVENT } from '@/lib/account-deletion-ui';
 
 const AUTH_STORAGE_KEY = 'goodpets_customer_session';
 
@@ -62,7 +63,7 @@ export function StaffRestrictionView({ role }: { role: string }) {
   };
 
   return (
-    <div className="min-h-screen bg-surface-container-low text-on-surface flex flex-col font-sans overflow-x-hidden">
+    <div className="min-h-screen bg-background text-on-background flex flex-col font-sans overflow-x-hidden">
       <header className="bg-surface-container-lowest border-b border-outline-variant">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
           <Link href="/" className="flex items-center p-1 rounded-xl" aria-label="Good Pets Home">
@@ -143,6 +144,7 @@ export default function DashboardShell({
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const checkingSessionRef = useRef(false);
+  const accountDeletionLockedRef = useRef(false);
 
   const isOverviewActive = pathname === '/dashboard';
   const isProfileActive = pathname.startsWith('/dashboard/profile');
@@ -169,12 +171,31 @@ export default function DashboardShell({
     }
   }, [customer.id, customer.customerId, customer.name, customer.email]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleAccountDeletionRequested = () => {
+      accountDeletionLockedRef.current = true;
+      try {
+        sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors in restricted browser contexts
+      }
+    };
+
+    window.addEventListener(ACCOUNT_DELETION_LOCK_EVENT, handleAccountDeletionRequested);
+    return () => {
+      window.removeEventListener(ACCOUNT_DELETION_LOCK_EVENT, handleAccountDeletionRequested);
+    };
+  }, []);
+
   // Cross-tab session check via /api/dashboard/overview when window regains focus or becomes visible
   const syncDashboardSession = useCallback(async () => {
-    if (checkingSessionRef.current) return;
+    if (checkingSessionRef.current || accountDeletionLockedRef.current) return;
     checkingSessionRef.current = true;
     try {
       const res = await fetch('/api/dashboard/overview', { cache: 'no-store' });
+      if (accountDeletionLockedRef.current) return;
       if (res.status === 401) {
         if (typeof window !== 'undefined') {
           sessionStorage.removeItem(AUTH_STORAGE_KEY);
@@ -255,7 +276,7 @@ export default function DashboardShell({
   const initialLetter = (customer.name || customer.email || 'C').trim().charAt(0).toUpperCase();
 
   return (
-    <div className="min-h-screen md:h-screen supports-[height:100dvh]:md:h-[100dvh] md:overflow-hidden bg-surface-container-low text-on-surface flex flex-col font-sans selection:bg-primary-container selection:text-on-primary-container">
+    <div className="min-h-screen md:h-screen supports-[height:100dvh]:md:h-[100dvh] md:overflow-hidden bg-background text-on-background flex flex-col font-sans selection:bg-primary-container selection:text-on-primary-container">
       {/* Mobile Sticky Header */}
       <header className="md:hidden sticky top-0 z-40 bg-surface-container-lowest border-b border-outline-variant">
         <div className="px-4 h-16 flex items-center justify-between gap-3">
@@ -471,7 +492,7 @@ export default function DashboardShell({
       {/* Main Workspace: Full-Height Connected Sidebar + Content Canvas */}
       <div className="flex-1 min-h-0 flex flex-col md:flex-row">
         {/* Desktop Full-Height Sidebar */}
-        <aside className="hidden md:flex md:flex-col md:w-64 md:h-full md:overflow-hidden shrink-0 bg-surface-container-low border-r border-outline-variant">
+        <aside className="hidden md:flex md:flex-col md:w-64 md:h-full md:overflow-hidden shrink-0 bg-background border-r border-outline-variant">
           {/* Sidebar Brand Logo */}
           <div className="shrink-0 px-6 pt-6 pb-5 border-b border-outline-variant">
             <Link
@@ -596,7 +617,7 @@ export default function DashboardShell({
           </nav>
 
           {/* Bottom-Anchored Account & Sign Out */}
-          <div className="shrink-0 p-4 border-t border-outline-variant space-y-2.5 bg-surface-container-low">
+          <div className="shrink-0 p-4 border-t border-outline-variant space-y-2.5 bg-background">
             <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant">
               <div
                 className="w-9 h-9 rounded-full bg-surface-container text-primary font-bold text-xs flex items-center justify-center shrink-0"
@@ -656,7 +677,7 @@ export default function DashboardShell({
             </main>
           </div>
 
-          <footer className="py-5 border-t border-outline-variant bg-surface-container-low text-center text-xs text-on-surface-variant">
+          <footer className="py-5 border-t border-outline-variant bg-background text-center text-xs text-on-surface-variant">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10">
               <p>© {new Date().getFullYear()} Good Pets Ltd. Victoria Island, Lagos.</p>
             </div>

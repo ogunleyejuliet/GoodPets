@@ -5,6 +5,7 @@ import {
   claimOutboxRecordForProcessing,
   markOutboxRecordSent,
   markOutboxRecordFailed,
+  suppressOutboxRecordIfUserLocked,
 } from '@/lib/outbox';
 import { sendPasswordResetEmailFromPayload, type SendEmailResult } from '@/lib/email';
 import type { Transporter } from 'nodemailer';
@@ -57,6 +58,15 @@ export async function processOutboxPasswordResetEmail(
     };
   }
 
+  if (await suppressOutboxRecordIfUserLocked(existing)) {
+    return {
+      success: true,
+      outboxId,
+      status: 'SKIPPED',
+      reason: 'ACCOUNT_LOCKED',
+    };
+  }
+
   const claimedRecord = await claimOutboxRecordForProcessing(outboxId);
 
   if (!claimedRecord) {
@@ -103,6 +113,17 @@ export async function processOutboxPasswordResetEmail(
       status: 'FAILED',
       error: errorMsg,
       retryable: false,
+      attempts: claimedRecord.attempts,
+    };
+  }
+
+  // Re-verify account status immediately before SMTP delivery
+  if (await suppressOutboxRecordIfUserLocked(claimedRecord)) {
+    return {
+      success: true,
+      outboxId,
+      status: 'SKIPPED',
+      reason: 'ACCOUNT_LOCKED',
       attempts: claimedRecord.attempts,
     };
   }

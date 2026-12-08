@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import prisma from '@/lib/prisma';
+import { isUserAccountLocked } from '@/lib/auth';
 import type { Prisma, EmailOutbox } from '@prisma/client';
 
 export class EncryptionKeyError extends Error {
@@ -294,6 +295,68 @@ export async function recoverAbandonedOutboxRecords(
   return result.count;
 }
 
+export const SUPPRESSED_LOCKED_OUTBOX_ERROR =
+  'Suppressed: account is deactivated or scheduled for deletion.';
+
+/**
+ * Checks whether the recipient User account is locked, pending deletion, or anonymized.
+ * If so, scrubs any encrypted payload and marks the outbox row FAILED (attempts = 3)
+ * so neither an in-flight worker nor stranded-recovery will dispatch it.
+ */
+export async function suppressOutboxRecordIfUserLocked(
+  outboxRecord: { id: string; userId: string },
+  db: Prisma.TransactionClient | typeof prisma = prisma
+): Promise<boolean> {
+  const userQuery = {
+    where: { id: outboxRecord.userId },
+    select: {
+      id: true,
+      isActive: true,
+      deletionRequestedAt: true,
+      anonymizedAt: true,
+    },
+  };
+
+  const user =
+    typeof (db as any)?.user?.findUnique === 'function'
+      ? await db.user.findUnique(userQuery)
+      : typeof (db as any)?.user?.findFirst === 'function'
+      ? await db.user.findFirst(userQuery)
+      : null;
+
+  if (!user || !isUserAccountLocked(user)) {
+    return false;
+  }
+
+  const suppressionData = {
+    status: 'FAILED' as const,
+    attempts: 3,
+    encryptedPayload: null,
+    lastError: SUPPRESSED_LOCKED_OUTBOX_ERROR,
+  };
+
+  // Safe conditional update avoids throwing P2025 if concurrent deletion already removed the row
+  if (typeof (db as any)?.emailOutbox?.updateMany === 'function') {
+    await db.emailOutbox.updateMany({
+      where: { id: outboxRecord.id },
+      data: suppressionData,
+    });
+  } else {
+    try {
+      await db.emailOutbox.update({
+        where: { id: outboxRecord.id },
+        data: suppressionData,
+      });
+    } catch (err: any) {
+      if (err?.code !== 'P2025') {
+        throw err;
+      }
+    }
+  }
+
+  return true;
+}
+
 /**
  * Finds pending outbox records that are stranded and eligible for re-dispatch:
  * 1. Newly created stranded records (attempts = 0, createdAt < cutoff)
@@ -312,6 +375,11 @@ export async function findStrandedPendingOutboxRecords(
       status: 'PENDING',
       attempts: { lt: 3 },
       scheduledAt: { lte: now },
+      user: {
+        isActive: true,
+        deletionRequestedAt: null,
+        anonymizedAt: null,
+      },
       OR: [
         // Case 1: Brand new stranded records (never claimed, older than cutoff)
         {

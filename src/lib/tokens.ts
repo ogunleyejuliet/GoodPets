@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import prisma from '@/lib/prisma';
 import type { Prisma, AuthToken } from '@prisma/client';
 import { createWelcomeEmailOutboxRecord } from '@/lib/outbox';
-import { revokeAllUserSessions } from '@/lib/auth';
+import { isUserAccountLocked, revokeAllUserSessions } from '@/lib/auth';
 
 export class TokenNotFoundError extends Error {
   constructor(message: string = 'Verification code or account not found.') {
@@ -235,10 +235,13 @@ export async function consumeVerificationCode(
       name: true,
       customerId: true,
       emailVerified: true,
+      isActive: true,
+      deletionRequestedAt: true,
+      anonymizedAt: true,
     },
   });
 
-  if (!user) {
+  if (!user || isUserAccountLocked(user)) {
     // Run dummy HMAC to prevent user enumeration timing attacks
     hashVerificationCode('dummy-user-id', trimmedCode, secret);
     throw new TokenNotFoundError('No account found with this email address.');
@@ -283,6 +286,21 @@ export async function consumeVerificationCode(
         throw new TokenExpiredError('Verification code has expired. Codes are valid for 10 minutes.');
       }
       throw new TokenInvalidError('Invalid verification code.');
+    }
+
+    if (typeof (tx.user as any)?.findUnique === 'function') {
+      const freshUser = await tx.user.findUnique({
+        where: { id: user.id },
+        select: {
+          id: true,
+          isActive: true,
+          deletionRequestedAt: true,
+          anonymizedAt: true,
+        },
+      });
+      if (!freshUser || isUserAccountLocked(freshUser)) {
+        throw new TokenNotFoundError('No account found with this email address.');
+      }
     }
 
     // 4. Mark User.emailVerified
@@ -358,6 +376,18 @@ export async function consumeVerificationToken(
 
   return await db.$transaction(async (tx) => {
     const now = new Date();
+
+    const preCheckToken = await tx.authToken.findUnique({
+      where: { tokenHash },
+      include: { user: true },
+    });
+    if (!preCheckToken) {
+      throw new TokenNotFoundError();
+    }
+    if (!preCheckToken.user || isUserAccountLocked(preCheckToken.user)) {
+      throw new TokenNotFoundError('No account found with this email address.');
+    }
+
     const updateResult = await tx.authToken.updateMany({
       where: {
         tokenHash,

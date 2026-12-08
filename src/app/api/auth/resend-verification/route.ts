@@ -6,6 +6,7 @@ import {
   hashVerificationCode,
 } from '@/lib/tokens';
 import { createEmailOutboxRecord } from '@/lib/outbox';
+import { isUserAccountLocked } from '@/lib/auth';
 import { inngest } from '@/inngest/client';
 import { processOutboxVerificationEmail } from '@/inngest/functions/send-verification-email';
 import {
@@ -104,13 +105,15 @@ export async function POST(request: NextRequest) {
         role: true,
         isActive: true,
         emailVerified: true,
+        deletionRequestedAt: true,
+        anonymizedAt: true,
       },
     });
 
     // 3. Anti-enumeration: If user does not exist, or is not eligible for verification
-    // (staff role, already verified, or deactivated), perform dummy HMAC to mitigate timing attacks
-    // and return the exact same generic HTTP 200 response
-    if (!user || user.role !== 'CUSTOMER' || user.emailVerified !== null || !user.isActive) {
+    // (staff role, already verified, deactivated, pending deletion, or anonymized),
+    // perform dummy HMAC to mitigate timing attacks and return the exact same generic HTTP 200 response
+    if (!user || user.role !== 'CUSTOMER' || user.emailVerified !== null || isUserAccountLocked(user)) {
       // Dummy computation to normalize response timing with real hash generation
       hashVerificationCode('dummy-user-id', '123456');
       console.log(

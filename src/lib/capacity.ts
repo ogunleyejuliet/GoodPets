@@ -3,6 +3,7 @@
 
 import crypto from 'node:crypto';
 import prisma from '@/lib/prisma';
+import { isUserAccountLocked } from '@/lib/auth';
 import { calculateDogSizeTier } from '@/lib/pricing';
 import { calculateBookingPriceFromDb } from '@/lib/pricing-server';
 import {
@@ -77,21 +78,25 @@ export async function releaseExpiredHolds(): Promise<number> {
   let releasedCount = 0;
   for (const bu of expiredUnits) {
     try {
-      await prisma.$transaction(async (tx) => {
-        // Mark unit as released
-        await tx.bookingUnit.update({
-          where: { id: bu.id },
+      const wasReleased = await prisma.$transaction(async (tx) => {
+        // Atomically claim only if unreleased to prevent double-decrement against deletion or concurrent sweeps
+        const claimed = await tx.bookingUnit.updateMany({
+          where: { id: bu.id, releasedAt: null },
           data: { releasedAt: now },
         });
 
-        // Safely decrement reserved counter
+        if (claimed.count === 0) {
+          return false;
+        }
+
+        // Safely decrement reserved counter by the exact number of rows claimed
         await tx.$executeRaw`
           UPDATE "CapacityUnit"
-          SET "reserved" = GREATEST(0, "reserved" - 1)
+          SET "reserved" = GREATEST(0, "reserved" - ${claimed.count})
           WHERE "id" = ${bu.capacityUnitId}
         `;
 
-        // Mark booking as EXPIRED if all its units are released
+        // Mark booking as EXPIRED if still pending
         await tx.booking.updateMany({
           where: {
             id: bu.bookingId,
@@ -100,8 +105,12 @@ export async function releaseExpiredHolds(): Promise<number> {
           },
           data: { status: 'EXPIRED' },
         });
+
+        return true;
       });
-      releasedCount++;
+      if (wasReleased) {
+        releasedCount++;
+      }
     } catch (e) {
       console.error(`Failed to release expired unit ${bu.id}:`, e);
     }
@@ -159,15 +168,28 @@ export async function createBookingWithCapacityHold(
     throw err;
   }
 
-  // 1b. Enforce CUSTOMER role BEFORE any capacity hold or booking side effect
+  // 1b. Enforce CUSTOMER role and active non-deleted state BEFORE any capacity hold or booking side effect
   const customer = await prisma.user.findUnique({
     where: { id: customerId },
-    select: { id: true, role: true },
+    select: {
+      id: true,
+      role: true,
+      isActive: true,
+      deletionRequestedAt: true,
+      anonymizedAt: true,
+    },
   });
 
   if (!customer || customer.role !== 'CUSTOMER') {
     const err: any = new Error('Customer account required to create a booking.');
     err.code = 'FORBIDDEN_ROLE';
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (isUserAccountLocked(customer)) {
+    const err: any = new Error('Account is deactivated or scheduled for deletion and cannot create bookings.');
+    err.code = 'ACCOUNT_LOCKED';
     err.statusCode = 403;
     throw err;
   }
@@ -345,6 +367,31 @@ export async function createBookingWithCapacityHold(
   // Execute atomic transaction
   const createdBooking = await prisma.$transaction(
     async (tx) => {
+      // 7.0 Lock customer User row (FOR SHARE serializes cleanly against account deletion's FOR UPDATE)
+      if (typeof (tx as any)?.$queryRaw === 'function') {
+        await (tx as any).$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${customerId} FOR SHARE`;
+      }
+
+      // Re-verify customer active/deletion state inside transaction to prevent TOCTOU race with account deletion
+      if (typeof (tx as any)?.user?.findUnique === 'function') {
+        const txCustomer = await (tx as any).user.findUnique({
+          where: { id: customerId },
+          select: {
+            id: true,
+            role: true,
+            isActive: true,
+            deletionRequestedAt: true,
+            anonymizedAt: true,
+          },
+        });
+        if (!txCustomer || txCustomer.role !== 'CUSTOMER' || isUserAccountLocked(txCustomer)) {
+          const err: any = new Error('Account is deactivated or scheduled for deletion and cannot create bookings.');
+          err.code = 'ACCOUNT_LOCKED';
+          err.statusCode = 403;
+          throw err;
+        }
+      }
+
       // 7a. Re-check closures inside transaction
       const closures = await tx.closure.findMany({
         where: {
@@ -408,15 +455,21 @@ export async function createBookingWithCapacityHold(
 
         if (expiredUnits.length > 0) {
           const expIds = expiredUnits.map((u) => u.id);
-          await tx.bookingUnit.updateMany({
-            where: { id: { in: expIds } },
-            data: { releasedAt: new Date() },
+          const releaseTime = new Date();
+          const claimedExpired = await tx.bookingUnit.updateMany({
+            where: {
+              id: { in: expIds },
+              releasedAt: null,
+            },
+            data: { releasedAt: releaseTime },
           });
-          await tx.$executeRaw`
-            UPDATE "CapacityUnit"
-            SET "reserved" = GREATEST(0, "reserved" - ${expIds.length})
-            WHERE "id" = ${capUnit.id}
-          `;
+          if (claimedExpired.count > 0) {
+            await tx.$executeRaw`
+              UPDATE "CapacityUnit"
+              SET "reserved" = GREATEST(0, "reserved" - ${claimedExpired.count})
+              WHERE "id" = ${capUnit.id}
+            `;
+          }
         }
 
         // Atomically increment reserved only if reserved + 1 <= capacity (PostgreSQL row lock)

@@ -174,6 +174,24 @@ export async function revokeAllUserSessions(
   });
 }
 
+export interface AccountLockState {
+  isActive?: boolean | null;
+  deletionRequestedAt?: Date | string | null;
+  anonymizedAt?: Date | string | null;
+}
+
+/**
+ * Returns true if the account is inactive, pending deletion, or anonymized.
+ */
+export function isUserAccountLocked(user: AccountLockState | null | undefined): boolean {
+  if (!user) return true;
+  return (
+    user.isActive === false ||
+    user.deletionRequestedAt != null ||
+    user.anonymizedAt != null
+  );
+}
+
 /**
  * Server-side helper to verify the authenticated user from the database-backed session cookie.
  * Enforces expiry, sessionVersion, active/deletion/anonymization state, customer verification,
@@ -216,11 +234,7 @@ export async function requireUser(allowedRoles?: string[]) {
   }
 
   const user = session.user;
-  if (!user || !user.isActive) {
-    return null;
-  }
-
-  if (user.deletionRequestedAt != null || user.anonymizedAt != null) {
+  if (!user || isUserAccountLocked(user)) {
     return null;
   }
 

@@ -8,6 +8,7 @@ import {
   normalizeNigerianPhone,
   profileNameSchema,
 } from '@/lib/validations/profile';
+import AccountDeletionSection from './AccountDeletionSection';
 
 interface ProfileRecord {
   id: string;
@@ -171,7 +172,8 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
           </button>
         </div>
       ) : profile ? (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Editable Details Form */}
           <section className="xl:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 sm:p-6 shadow-soft space-y-5">
             <div className="pb-3 border-b border-outline-variant">
@@ -295,6 +297,9 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
               Email changes are not supported in Version One. Front desk staff can still locate your bookings using your name or phone number.
             </p>
           </section>
+          </div>
+
+          <AccountDeletionSection />
         </div>
       ) : null}
     </div>

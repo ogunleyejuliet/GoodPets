@@ -5,6 +5,7 @@ import {
   claimOutboxRecordForProcessing,
   markOutboxRecordSent,
   markOutboxRecordFailed,
+  suppressOutboxRecordIfUserLocked,
 } from '@/lib/outbox';
 import { sendWelcomeEmailFromPayload, type SendEmailResult } from '@/lib/email';
 import type { Transporter } from 'nodemailer';
@@ -64,6 +65,15 @@ export async function processOutboxWelcomeEmail(
     };
   }
 
+  if (await suppressOutboxRecordIfUserLocked(existing)) {
+    return {
+      success: true,
+      outboxId,
+      status: 'SKIPPED',
+      reason: 'ACCOUNT_LOCKED',
+    };
+  }
+
   // 2. Atomic claim using compare-and-swap (CAS)
   const claimedRecord = await claimOutboxRecordForProcessing(outboxId);
 
@@ -102,7 +112,18 @@ export async function processOutboxWelcomeEmail(
     };
   }
 
-  // 3. Dispatch welcome email via SMTP
+  // 3. Re-verify account status immediately before SMTP delivery
+  if (await suppressOutboxRecordIfUserLocked(claimedRecord)) {
+    return {
+      success: true,
+      outboxId,
+      status: 'SKIPPED',
+      reason: 'ACCOUNT_LOCKED',
+      attempts: claimedRecord.attempts,
+    };
+  }
+
+  // Dispatch welcome email via SMTP
   let sendResult: SendEmailResult;
   try {
     sendResult = await sendWelcomeEmailFromPayload({

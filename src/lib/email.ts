@@ -42,6 +42,12 @@ export interface VerificationEmailContent {
   code: string;
 }
 
+export interface AccountDeletionEmailContent {
+  subject: string;
+  html: string;
+  text: string;
+}
+
 export interface ResolvedEmailTheme {
   primary: string;
   onPrimary: string;
@@ -859,6 +865,164 @@ export async function sendPasswordResetEmailFromPayload(params: {
     toEmail: params.toEmail,
     code,
     name: resolvedName,
+    transporter: params.transporter,
+  });
+}
+
+function formatLagosDateTimeForEmail(date: Date): string {
+  try {
+    return `${date.toLocaleString('en-NG', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Africa/Lagos',
+    })} WAT`;
+  } catch {
+    return date.toISOString();
+  }
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Builds the final account-deletion confirmation email explaining the immediate lock,
+ * 30-day grace period, scheduled purge date, and non-reversibility.
+ */
+export function buildAccountDeletionEmailContent(params: {
+  recipientEmail: string;
+  name?: string | null;
+  deletionRequestedAt: Date;
+  scheduledPurgeAt: Date;
+}): AccountDeletionEmailContent {
+  const greetingName = params.name ? params.name.trim() : 'Pet Parent';
+  const safeHtmlGreetingName = escapeHtml(greetingName);
+  const requestedLagos = formatLagosDateTimeForEmail(params.deletionRequestedAt);
+  const purgeLagos = formatLagosDateTimeForEmail(params.scheduledPurgeAt);
+  const purgeUtc = params.scheduledPurgeAt.toISOString().split('T')[0];
+  const subject = 'Good Pets Account Deletion Request Confirmed';
+  const theme = resolveEmailThemeTokens();
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Account Deletion Request Confirmed — Good Pets</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: ${theme.background}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: ${theme.onSurface}; -webkit-font-smoothing: antialiased;">
+  <div style="width: 100%; background-color: ${theme.background}; padding: 32px 16px;">
+    <div style="max-width: 580px; margin: 0 auto; background-color: ${theme.surface}; border-radius: 12px; border: 1px solid ${theme.outlineVariant}; overflow: hidden;">
+      <div style="background-color: ${theme.primary}; padding: 28px 32px; text-align: center;">
+        <h1 style="color: ${theme.onPrimary}; font-size: 24px; font-weight: 700; margin: 0;">Good Pets</h1>
+        <div style="color: ${theme.primaryContainer}; font-size: 13px; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.05em;">Victoria Island &bull; Lagos</div>
+      </div>
+      <div style="padding: 32px;">
+        <h2 style="font-size: 20px; font-weight: 700; color: ${theme.onSurface}; margin-top: 0; margin-bottom: 16px;">Account Deletion Request Received</h2>
+        <p style="font-size: 15px; line-height: 1.6; color: ${theme.onSurface}; margin-bottom: 20px;">
+          Hello ${safeHtmlGreetingName},
+        </p>
+        <p style="font-size: 15px; line-height: 1.6; color: ${theme.onSurface}; margin-bottom: 20px;">
+          This email confirms that an account deletion request for your Good Pets account was received on <strong>${requestedLagos}</strong>.
+        </p>
+
+        <div style="background-color: ${theme.background}; border-left: 4px solid ${theme.primary}; padding: 16px; border-radius: 0 8px 8px 0; margin: 24px 0;">
+          <strong style="color: ${theme.onSurface}; font-size: 14px; display: block; margin-bottom: 8px;">What happens next:</strong>
+          <ul style="margin: 0; padding-left: 20px; font-size: 13px; color: ${theme.onSurfaceVariant}; line-height: 1.6;">
+            <li><strong>Immediate account lock:</strong> Your account is now locked and all active sessions have been signed out immediately.</li>
+            <li><strong>30-day grace period:</strong> Your account cannot be accessed during the 30-day grace period.</li>
+            <li><strong>Scheduled permanent deletion:</strong> Personal data anonymisation and permanent deletion of eligible records is scheduled for <strong>${purgeLagos}</strong> (${purgeUtc} UTC).</li>
+            <li><strong>Cannot be reversed:</strong> Account deletion requests are final and cannot be cancelled or restored.</li>
+          </ul>
+        </div>
+
+        <p style="font-size: 13px; line-height: 1.6; color: ${theme.onSurfaceVariant}; margin-top: 20px;">
+          Required financial, booking, and operational custody records are retained in accordance with our data-retention policy, while personal contact identifiers are anonymised when the scheduled purge runs. Confirmed bookings remain valid for in-person service; unpaid pending holds have been released.
+        </p>
+      </div>
+      <div style="background-color: ${theme.surface}; border-top: 1px solid ${theme.outlineVariant}; padding: 24px 32px; text-align: center; font-size: 12px; color: ${theme.onSurfaceVariant}; line-height: 1.5;">
+        Good Pets Pet Care &bull; Victoria Island, Lagos, Nigeria<br>
+        Final account notice. Please do not reply directly to this email.
+      </div>
+    </div>
+  </div>
+</body>
+</html>`.trim();
+
+  const text = `Good Pets — Victoria Island, Lagos
+========================================
+
+Hello ${greetingName},
+
+This message confirms that an account deletion request for your Good Pets account was received on ${requestedLagos}.
+
+IMPORTANT DETAILS:
+- Immediate account lock: Your account has been locked and all active sessions were revoked immediately.
+- 30-day grace period: You cannot sign in or access your account during the 30-day grace period.
+- Scheduled permanent deletion: Personal data anonymisation and purge is scheduled for ${purgeLagos} (${purgeUtc} UTC).
+- Cannot be reversed: This deletion request is permanent and cannot be restored or cancelled.
+
+Required booking, payment, and operational records are preserved according to retention rules, while personal identifying fields will be anonymised after the 30-day grace period.
+
+--
+Good Pets Pet Care
+Victoria Island, Lagos, Nigeria
+Final account notice. Please do not reply directly to this email.
+`.trim();
+
+  return { subject, html, text };
+}
+
+/**
+ * Sends the final account-deletion confirmation notice directly via SMTP.
+ * Enforces EMAIL_ALLOWLIST outside production.
+ */
+export async function sendAccountDeletionConfirmationDirect(params: {
+  toEmail: string;
+  name?: string | null;
+  deletionRequestedAt: Date;
+  scheduledPurgeAt: Date;
+  transporter?: Transporter;
+}): Promise<SendEmailResult> {
+  if (!params.toEmail || !params.toEmail.includes('@')) {
+    return {
+      success: false,
+      error: 'Valid recipient email is required.',
+      retryable: false,
+      permanent: true,
+    };
+  }
+
+  if (!isEmailAllowlisted(params.toEmail)) {
+    return {
+      success: false,
+      allowlistBlocked: true,
+      error: 'Recipient address is not on EMAIL_ALLOWLIST in non-production mode.',
+      retryable: false,
+      permanent: true,
+    };
+  }
+
+  const content = buildAccountDeletionEmailContent({
+    recipientEmail: params.toEmail,
+    name: params.name,
+    deletionRequestedAt: params.deletionRequestedAt,
+    scheduledPurgeAt: params.scheduledPurgeAt,
+  });
+
+  return sendEmail({
+    to: params.toEmail,
+    subject: content.subject,
+    html: content.html,
+    text: content.text,
     transporter: params.transporter,
   });
 }
