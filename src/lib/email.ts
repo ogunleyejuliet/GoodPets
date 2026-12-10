@@ -894,8 +894,8 @@ function escapeHtml(value: string): string {
 }
 
 /**
- * Builds the final account-deletion confirmation email explaining the immediate lock,
- * 30-day grace period, scheduled purge date, and non-reversibility.
+ * Builds the account-deletion confirmation email explaining the immediate lock,
+ * the 30-day restoration window, scheduled purge date, and when restoration ends.
  */
 export function buildAccountDeletionEmailContent(params: {
   recipientEmail: string;
@@ -938,9 +938,9 @@ export function buildAccountDeletionEmailContent(params: {
           <strong style="color: ${theme.onSurface}; font-size: 14px; display: block; margin-bottom: 8px;">What happens next:</strong>
           <ul style="margin: 0; padding-left: 20px; font-size: 13px; color: ${theme.onSurfaceVariant}; line-height: 1.6;">
             <li><strong>Immediate account lock:</strong> Your account is now locked and all active sessions have been signed out immediately.</li>
-            <li><strong>30-day grace period:</strong> Your account cannot be accessed during the 30-day grace period.</li>
+            <li><strong>30-day restoration window:</strong> You cannot sign in during the grace period, but you can cancel this request and restore access using your email, 4-digit Customer ID and current password from the Restore account page linked on sign-in.</li>
             <li><strong>Scheduled permanent deletion:</strong> Personal data anonymisation and permanent deletion of eligible records is scheduled for <strong>${purgeLagos}</strong> (${purgeUtc} UTC).</li>
-            <li><strong>Cannot be reversed:</strong> Account deletion requests are final and cannot be cancelled or restored.</li>
+            <li><strong>Restore before the deadline:</strong> Once permanent deletion begins, the account and its personal information can no longer be restored.</li>
           </ul>
         </div>
 
@@ -966,9 +966,9 @@ This message confirms that an account deletion request for your Good Pets accoun
 
 IMPORTANT DETAILS:
 - Immediate account lock: Your account has been locked and all active sessions were revoked immediately.
-- 30-day grace period: You cannot sign in or access your account during the 30-day grace period.
+- 30-day restoration window: You cannot sign in during the grace period, but you can cancel this request and restore access using your email, 4-digit Customer ID and current password from the Restore account page linked on sign-in.
 - Scheduled permanent deletion: Personal data anonymisation and purge is scheduled for ${purgeLagos} (${purgeUtc} UTC).
-- Cannot be reversed: This deletion request is permanent and cannot be restored or cancelled.
+- Restore before the deadline: Once permanent deletion begins, the account and its personal information can no longer be restored.
 
 Required booking, payment, and operational records are preserved according to retention rules, while personal identifying fields will be anonymised after the 30-day grace period.
 

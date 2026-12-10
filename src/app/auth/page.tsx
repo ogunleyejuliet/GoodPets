@@ -116,6 +116,7 @@ function AuthContent() {
   const [loginErrors, setLoginErrors] = useState<{ email?: string; customerId?: string; password?: string }>({});
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginServerError, setLoginServerError] = useState<string | null>(null);
+  const [loginRestoreUrl, setLoginRestoreUrl] = useState<string | null>(null);
 
   const handleLoginEmailBlur = () => {
     const err = validateRequired(loginEmail);
@@ -178,6 +179,7 @@ function AuthContent() {
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginServerError(null);
+    setLoginRestoreUrl(null);
 
     const errors: { email?: string; customerId?: string; password?: string } = {};
     const emailErr = validateEmail(loginEmail);
@@ -224,7 +226,20 @@ function AuthContent() {
 
       if (!res.ok || !data.success) {
         setLoginLoading(false);
-        if (res.status === 403 || data.code === 'EMAIL_NOT_VERIFIED') {
+        if (data.code === 'ACCOUNT_PENDING_DELETION') {
+          setLoginRestoreUrl(
+            typeof data.restoreUrl === 'string' ? data.restoreUrl : '/auth/restore'
+          );
+          setLoginServerError(
+            data.error ||
+              'This account is scheduled for deletion. You can restore access during the grace period.'
+          );
+        } else if (data.code === 'ACCOUNT_DELETION_GRACE_EXPIRED') {
+          setLoginServerError(
+            data.error ||
+              'The deletion grace period for this account has ended and it can no longer be restored.'
+          );
+        } else if (res.status === 403 || data.code === 'EMAIL_NOT_VERIFIED') {
           setLoginServerError(
             data.error || 'Verify your email first. Please check your inbox and verify your email before signing in.'
           );
@@ -684,6 +699,14 @@ function AuthContent() {
                 <span aria-hidden="true" className="shrink-0 mt-0.5">⚠️</span>
                 <div className="space-y-1">
                   <div>{loginServerError}</div>
+                  {loginRestoreUrl && (
+                    <Link
+                      href={loginRestoreUrl}
+                      className="inline-flex font-bold underline underline-offset-2 hover:opacity-80"
+                    >
+                      Restore your account
+                    </Link>
+                  )}
                   {loginServerError.includes('Verify your email') && (
                     <p className="font-normal text-on-error-container/90">
                       Check your inbox for your verification link. (Resending verification emails will be available in Stage 6.)

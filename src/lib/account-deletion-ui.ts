@@ -45,7 +45,7 @@ export function validateAccountDeletionForm(
 
   if (!input.acknowledged) {
     errors.acknowledgement =
-      'Confirm that you understand the account will be locked immediately and the request cannot be cancelled.';
+      'Confirm that you understand the account will be locked immediately and can be restored only during the 30-day grace period.';
   }
 
   const ok = Object.keys(errors).length === 0 && parsed.success;

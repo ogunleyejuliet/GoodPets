@@ -14,6 +14,8 @@ export type RateLimitPurpose =
   | 'profile:ip'
   | 'account_deletion:user'
   | 'account_deletion:ip'
+  | 'account_restore:email'
+  | 'account_restore:ip'
   | 'manager_deletion:user'
   | 'manager_deletion:ip'
   | 'pet:user'

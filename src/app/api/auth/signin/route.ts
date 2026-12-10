@@ -17,6 +17,7 @@ import {
   RateLimitConfigError,
   RateLimitUnavailableError,
 } from '@/lib/rate-limit';
+import { formatScheduledPurgeAt } from '@/lib/account-deletion-ui';
 
 // Valid pre-computed Argon2id dummy hash using application parameters (m=19456, t=2, p=1)
 const VALID_DUMMY_ARGON2_HASH =
@@ -105,6 +106,7 @@ export async function POST(request: NextRequest) {
         role: true,
         isActive: true,
         deletionRequestedAt: true,
+        scheduledPurgeAt: true,
         anonymizedAt: true,
         sessionVersion: true,
         emailVerified: true,
@@ -166,7 +168,41 @@ export async function POST(request: NextRequest) {
     }
 
     // 6. Verify account active state (and reject accounts pending deletion or anonymized)
-    if (!user.isActive || user.deletionRequestedAt != null || user.anonymizedAt != null) {
+    if (user.deletionRequestedAt != null && user.anonymizedAt == null) {
+      const now = new Date();
+      const scheduledPurgeAt = user.scheduledPurgeAt
+        ? new Date(user.scheduledPurgeAt)
+        : null;
+
+      if (scheduledPurgeAt && scheduledPurgeAt.getTime() > now.getTime()) {
+        const deadline =
+          formatScheduledPurgeAt(scheduledPurgeAt.toISOString()) ??
+          scheduledPurgeAt.toISOString();
+
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'ACCOUNT_PENDING_DELETION',
+            error: `This account is scheduled for deletion. You can restore access before ${deadline}.`,
+            restoreUrl: '/auth/restore',
+            scheduledPurgeAt: scheduledPurgeAt.toISOString(),
+          },
+          { status: 403 }
+        );
+      }
+
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'ACCOUNT_DELETION_GRACE_EXPIRED',
+          error:
+            'The deletion grace period for this account has ended. Permanent deletion is being processed and the account can no longer be restored.',
+        },
+        { status: 403 }
+      );
+    }
+
+    if (!user.isActive || user.anonymizedAt != null) {
       return NextResponse.json(
         { success: false, error: 'Account is deactivated. Please contact support.' },
         { status: 403 }

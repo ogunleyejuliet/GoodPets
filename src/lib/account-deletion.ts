@@ -5,6 +5,7 @@ import prisma from '@/lib/prisma';
 import { isUserAccountLocked, revokeAllUserSessions } from '@/lib/auth';
 import {
   customerAccountDeletionSchema,
+  customerAccountRestoreSchema,
   managerCustomerDeletionSchema,
   sanitizeAuditReason,
 } from '@/lib/validations/account-deletion';
@@ -76,6 +77,21 @@ async function queryUserById(
   select: Record<string, boolean>
 ) {
   const query = { where: { id: userId }, select };
+  if (typeof dbClient?.user?.findUnique === 'function') {
+    return await dbClient.user.findUnique(query);
+  }
+  if (typeof dbClient?.user?.findFirst === 'function') {
+    return await dbClient.user.findFirst(query);
+  }
+  return null;
+}
+
+async function queryUserByEmail(
+  dbClient: any,
+  email: string,
+  select: Record<string, boolean>
+) {
+  const query = { where: { email }, select };
   if (typeof dbClient?.user?.findUnique === 'function') {
     return await dbClient.user.findUnique(query);
   }
@@ -537,6 +553,220 @@ export async function requestAccountDeletion(
     ...txOutcome.result,
     emailDeliveryStatus,
   };
+}
+
+export interface RestoreAccountDeletionInput {
+  email: string;
+  customerId: string;
+  currentPassword: string;
+  now?: Date;
+  db?: typeof prisma;
+}
+
+export interface RestoreAccountDeletionResult {
+  success: true;
+  userId: string;
+  email: string;
+  customerId: string;
+  name: string | null;
+  role: string;
+  sessionVersion: number;
+  restoredAt: string;
+  cancelledDeletionRequestedAt: string;
+  cancelledScheduledPurgeAt: string;
+  auditEventId: string;
+}
+
+/**
+ * Cancels a pending account deletion during its grace period.
+ *
+ * Identity is proven with the same email, 4-digit Customer ID and Argon2id password used
+ * for sign-in. The restoration transaction locks the User row, then conditionally clears
+ * the deletion timestamps only while `scheduledPurgeAt > now` and `anonymizedAt IS NULL`.
+ * Purge uses the same User row lock and atomically claims `anonymizedAt`, so restoration and
+ * permanent purge cannot both succeed for one account.
+ */
+export async function restoreAccountDeletion(
+  input: RestoreAccountDeletionInput
+): Promise<RestoreAccountDeletionResult> {
+  const db = input.db ?? prisma;
+  const parsed = customerAccountRestoreSchema.safeParse({
+    email: input.email,
+    customerId: input.customerId,
+    currentPassword: input.currentPassword,
+  });
+
+  if (!parsed.success) {
+    throw new AccountDeletionError(
+      400,
+      'VALIDATION_ERROR',
+      parsed.error.issues[0]?.message || 'Valid account credentials are required.'
+    );
+  }
+
+  const { email, customerId, currentPassword } = parsed.data;
+  const preCheckUser = await queryUserByEmail(db, email, {
+    id: true,
+    role: true,
+    customerId: true,
+    passwordHash: true,
+    anonymizedAt: true,
+  });
+
+  if (
+    !preCheckUser ||
+    preCheckUser.role !== 'CUSTOMER' ||
+    !preCheckUser.passwordHash ||
+    preCheckUser.customerId !== customerId
+  ) {
+    if (preCheckUser?.passwordHash) {
+      await verify(preCheckUser.passwordHash, currentPassword).catch(() => false);
+    }
+    throw new AccountDeletionError(
+      401,
+      'INVALID_CREDENTIALS',
+      'Invalid email, Customer ID, or password.'
+    );
+  }
+
+  const passwordValid = await verify(preCheckUser.passwordHash, currentPassword).catch(
+    () => false
+  );
+  if (!passwordValid) {
+    throw new AccountDeletionError(
+      401,
+      'INVALID_CREDENTIALS',
+      'Invalid email, Customer ID, or password.'
+    );
+  }
+
+  if (preCheckUser.anonymizedAt != null) {
+    throw new AccountDeletionError(
+      409,
+      'ACCOUNT_ALREADY_PURGED',
+      'This account has already completed permanent deletion and cannot be restored.'
+    );
+  }
+
+  return await db.$transaction(async (tx: Prisma.TransactionClient) => {
+    if (typeof (tx as any)?.$queryRaw === 'function') {
+      await (tx as any).$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${preCheckUser.id} FOR UPDATE`;
+    }
+
+    const user = await queryUserById(tx, preCheckUser.id, {
+      id: true,
+      email: true,
+      customerId: true,
+      name: true,
+      role: true,
+      passwordHash: true,
+      isActive: true,
+      deletionRequestedAt: true,
+      scheduledPurgeAt: true,
+      anonymizedAt: true,
+      sessionVersion: true,
+    });
+
+    if (
+      !user ||
+      user.role !== 'CUSTOMER' ||
+      user.customerId !== customerId ||
+      user.passwordHash !== preCheckUser.passwordHash
+    ) {
+      throw new AccountDeletionError(
+        401,
+        'INVALID_CREDENTIALS',
+        'Invalid email, Customer ID, or password.'
+      );
+    }
+
+    if (user.anonymizedAt != null) {
+      throw new AccountDeletionError(
+        409,
+        'ACCOUNT_ALREADY_PURGED',
+        'This account has already completed permanent deletion and cannot be restored.'
+      );
+    }
+
+    if (user.deletionRequestedAt == null || user.scheduledPurgeAt == null) {
+      throw new AccountDeletionError(
+        409,
+        'NO_PENDING_DELETION',
+        'This account does not have a pending deletion request to cancel.'
+      );
+    }
+
+    const restoreTime = input.now ?? new Date();
+    if (new Date(user.scheduledPurgeAt).getTime() <= restoreTime.getTime()) {
+      throw new AccountDeletionError(
+        410,
+        'GRACE_PERIOD_EXPIRED',
+        'The deletion grace period has ended. This account can no longer be restored.'
+      );
+    }
+
+    const restoreClaim = await tx.user.updateMany({
+      where: {
+        id: user.id,
+        role: 'CUSTOMER',
+        deletionRequestedAt: { not: null },
+        scheduledPurgeAt: { gt: restoreTime },
+        anonymizedAt: null,
+      },
+      data: {
+        isActive: true,
+        deletionRequestedAt: null,
+        scheduledPurgeAt: null,
+        sessionVersion: { increment: 1 },
+      },
+    });
+
+    if (restoreClaim.count === 0) {
+      throw new AccountDeletionError(
+        409,
+        'RESTORE_CONFLICT',
+        'The account changed while restoring. Please try again.'
+      );
+    }
+
+    const originalDeletionRequestedAt = new Date(user.deletionRequestedAt);
+    const originalScheduledPurgeAt = new Date(user.scheduledPurgeAt);
+
+    const auditEvent = await tx.auditEvent.create({
+      data: {
+        actorId: user.id,
+        actorRole: 'CUSTOMER',
+        action: 'ACCOUNT_DELETION_CANCELLED',
+        entityType: 'User',
+        entityId: user.id,
+        before: {
+          isActive: false,
+          deletionRequestedAt: originalDeletionRequestedAt.toISOString(),
+          scheduledPurgeAt: originalScheduledPurgeAt.toISOString(),
+        },
+        after: {
+          isActive: true,
+          deletionRequestedAt: null,
+          scheduledPurgeAt: null,
+        },
+        note: 'Customer cancelled pending account deletion during the grace period',
+      },
+    });
+
+    return {
+      success: true as const,
+      userId: user.id,
+      email: user.email,
+      customerId: user.customerId,
+      name: user.name ?? null,
+      role: user.role,
+      sessionVersion: user.sessionVersion + 1,
+      restoredAt: restoreTime.toISOString(),
+      cancelledDeletionRequestedAt: originalDeletionRequestedAt.toISOString(),
+      cancelledScheduledPurgeAt: originalScheduledPurgeAt.toISOString(),
+      auditEventId: auditEvent.id,
+    };
+  });
 }
 
 export interface PurgeDeletedAccountsInput {

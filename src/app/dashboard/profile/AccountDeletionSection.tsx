@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import {
   type AccountDeletionFormErrors,
@@ -57,12 +58,30 @@ export function AccountDeletionSuccessContent({
         </p>
       </div>
 
-      <div className="rounded-xl bg-error-container border border-outline-variant p-4 space-y-1.5">
-        <p className="text-xs font-bold text-on-error-container">
-          This request cannot be cancelled or reversed.
+      <div className="rounded-xl bg-primary-container border border-outline-variant p-4 space-y-2">
+        <p className="text-xs font-bold text-on-primary-container">
+          Changed your mind? Restore your account during the grace period.
         </p>
-        <p className="text-xs text-on-error-container leading-relaxed">
-          Good Pets does not offer account restoration during the 30-day grace period.
+        <p className="text-xs text-on-primary-container leading-relaxed">
+          Use your email, 4-digit Customer ID and current password to cancel this request and
+          restore access before the scheduled deletion date.
+        </p>
+        <Link
+          href="/auth/restore"
+          className="inline-flex items-center justify-center px-4 py-2 rounded-full bg-primary text-on-primary text-xs font-bold hover:brightness-95 active:scale-[0.98] transition-all"
+        >
+          Restore account
+        </Link>
+      </div>
+
+      <div className="rounded-xl bg-primary-container border border-outline-variant p-4 space-y-1.5">
+        <p className="text-xs font-bold text-on-primary-container">
+          Restore your account during the grace period
+        </p>
+        <p className="text-xs text-on-primary-container leading-relaxed">
+          You can cancel this request and restore access to your account at any time during the 30-day
+          grace period. Use your email, 4-digit Customer ID and current password to restore access
+          before the scheduled deletion date.
         </p>
       </div>
 
@@ -73,7 +92,8 @@ export function AccountDeletionSuccessContent({
       </p>
 
       <p className="text-xs text-on-surface-variant leading-relaxed">
-        No further action is required. You may close this page.
+        You may close this page. You can restore access from the sign-in page at any time before
+        the scheduled deletion date.
       </p>
     </div>
   );
@@ -87,7 +107,9 @@ export function AccountDeletionInfoContent() {
         className="type-body-medium text-on-surface-variant leading-relaxed"
       >
         Deleting your profile closes your Good Pets customer account and schedules deletion of your
-        personal information. This request cannot be undone once submitted.
+        personal information. Your account becomes inaccessible immediately, but you have 30 days to
+        cancel this request and restore access to your account. After the 30-day grace period expires,
+        eligible data is permanently purged or anonymised according to the retention policy.
       </p>
 
       <div className="rounded-xl bg-error-container border border-outline-variant p-4 space-y-2.5">
@@ -98,7 +120,9 @@ export function AccountDeletionInfoContent() {
           <li>Your account is locked immediately after the request.</li>
           <li>You are signed out and all active sessions are revoked.</li>
           <li>Anonymisation and purge are scheduled 30 days after the request.</li>
-          <li>You cannot cancel or reverse the request during the grace period.</li>
+          <li>You can cancel the request and restore access during the 30-day grace period.</li>
+          <li>If the 30-day grace period expires without cancellation, the account&apos;s eligible data is
+          permanently purged or anonymised according to the retention policy.</li>
         </ul>
       </div>
 
@@ -408,7 +432,8 @@ export default function AccountDeletionSection() {
 
                     <div className="rounded-xl bg-error-container border border-outline-variant p-3.5">
                       <p className="text-xs font-bold text-on-error-container">
-                        The account is locked immediately and this request cannot be cancelled.
+                        The account is locked immediately. You can restore it during the 30-day
+                        grace period.
                       </p>
                     </div>
 
@@ -568,7 +593,8 @@ export default function AccountDeletionSection() {
                           />
                           <span className="text-xs text-on-surface leading-relaxed">
                             I understand that my account will be locked immediately, I will be
-                            signed out, and this request cannot be cancelled or reversed.
+                            signed out, and I can cancel this request and restore access to my
+                            account during the 30-day grace period.
                           </span>
                         </label>
                         {errors.acknowledgement && (

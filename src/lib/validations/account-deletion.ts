@@ -41,6 +41,28 @@ export const customerAccountDeletionSchema = z
   })
   .strict();
 
+export const customerAccountRestoreSchema = z
+  .object({
+    email: z
+      .string({ message: 'A valid email address is required.' })
+      .trim()
+      .toLowerCase()
+      .max(254, 'Email address is too long.')
+      .email('A valid email address is required.'),
+    customerId: z
+      .string({ message: 'A 4-digit Customer ID is required.' })
+      .trim()
+      .regex(/^\d{4}$/, 'A 4-digit Customer ID is required.'),
+    currentPassword: z
+      .string({ message: 'Current password is required.' })
+      .max(128, 'Password cannot exceed 128 characters.')
+      .transform((val) => val.trim())
+      .refine((val) => val.length > 0, {
+        message: 'Current password is required.',
+      }),
+  })
+  .strict();
+
 export const managerCustomerDeletionSchema = z
   .object({
     targetUserId: z
@@ -65,6 +87,7 @@ export const managerCustomerDeletionSchema = z
   .strict();
 
 export type CustomerAccountDeletionInput = z.infer<typeof customerAccountDeletionSchema>;
+export type CustomerAccountRestoreInput = z.infer<typeof customerAccountRestoreSchema>;
 export type ManagerCustomerDeletionInput = z.infer<typeof managerCustomerDeletionSchema>;
 
 /**

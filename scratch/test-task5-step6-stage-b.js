@@ -9,7 +9,7 @@
  * 5. AuthToken invalidation & ordinary pending EmailOutbox suppression/removal
  * 6. Unpaid PENDING_PAYMENT hold expiry & capacity release without double-release
  * 7. Preservation of CONFIRMED/COMPLETED bookings & Payment records
- * 8. Idempotent repeated deletion requests (no restoration, no grace extension, no duplicate EmailLog)
+ * 8. Idempotent repeated deletion requests (no automatic account restoration, no grace extension, no duplicate EmailLog)
  * 9. Privacy-safe AuditEvent (emails & phone numbers redacted from manager reason)
  * 10. Final deletion-confirmation email via EmailLog + dedicated Inngest worker & fallback + allowlist + content checks
  * 11. Ordinary email workers still suppress locked account emails
@@ -1029,7 +1029,8 @@ async function run() {
     const mail = sentPayloads[0];
     assert.ok(mail.text.includes('locked'));
     assert.ok(mail.text.includes('30-day'));
-    assert.ok(mail.text.includes('cannot be reversed') || mail.text.includes('cannot be restored'));
+    assert.ok(mail.text.includes('restore access'));
+    assert.ok(mail.text.includes('cannot be restored') === false);
 
     const emailLog = db._state.emailLogs.get(res.emailLogId);
     assert.strictEqual(emailLog.status, 'SENT');
@@ -1906,6 +1907,428 @@ async function run() {
     const releasedByBatch = await sweepPromise;
     assert.strictEqual(releasedByBatch, 0, 'Already-released unit must not be claimed again by releaseExpiredHolds');
     assert.strictEqual(db._state.capacityUnits.get('cu_rel_1').reserved, 1, 'Capacity must not double-decrement');
+  });
+
+  // 20. Restore pending deletion during grace period cancels deletion and reactivates account
+  await test('20. Restore pending deletion during grace period cancels deletion and reactivates account', async () => {
+    const rawSess = crypto.randomBytes(32).toString('base64url');
+    const hashToken = (t) => crypto.createHash('sha256').update(t).digest('hex');
+    const cookieRef = { token: rawSess };
+
+    const fixedNow = new Date('2026-12-07T12:00:00.000Z');
+    const db = createMockDb({
+      users: [
+        {
+          id: 'cust_restore',
+          email: 'restore@goodpets.example',
+          name: 'Restorable User',
+          customerId: '3344',
+          role: 'CUSTOMER',
+          isActive: true,
+          emailVerified: new Date('2026-11-01T10:00:00Z'),
+          deletionRequestedAt: null,
+          scheduledPurgeAt: null,
+          anonymizedAt: null,
+          passwordHash,
+          sessionVersion: 1,
+        },
+      ],
+      sessions: [
+        {
+          id: 's_restore',
+          userId: 'cust_restore',
+          tokenHash: hashToken(rawSess),
+          sessionVersion: 1,
+          expiresAt: new Date(Date.now() + 86400000),
+          lastActiveAt: new Date(),
+        },
+      ],
+    });
+
+    const { authMod, serviceMod } = loadStageBModules(db, cookieRef);
+
+    assert.ok((await authMod.requireUser()) !== null, 'Session active before deletion');
+
+    const delRes = await serviceMod.requestAccountDeletion({
+      targetUserId: 'cust_restore',
+      actorId: 'cust_restore',
+      actorRole: 'CUSTOMER',
+      currentPassword: 'CustomerPass123!',
+      confirmation: 'DELETE',
+      now: fixedNow,
+      db,
+    });
+    assert.strictEqual(delRes.success, true);
+    assert.strictEqual(db._state.users.get('cust_restore').isActive, false);
+    assert.strictEqual(db._state.sessions.size, 0, 'Sessions revoked after deletion request');
+    assert.strictEqual(await authMod.requireUser(), null, 'requireUser rejects during pending deletion');
+
+    const restoreTime = new Date('2026-12-15T00:00:00.000Z');
+    const restoreRes = await serviceMod.restoreAccountDeletion({
+      email: 'restore@goodpets.example',
+      customerId: '3344',
+      currentPassword: 'CustomerPass123!',
+      now: restoreTime,
+      db,
+    });
+    assert.strictEqual(restoreRes.success, true);
+    assert.strictEqual(restoreRes.userId, 'cust_restore');
+    assert.strictEqual(restoreRes.email, 'restore@goodpets.example');
+    assert.strictEqual(restoreRes.customerId, '3344');
+    assert.strictEqual(restoreRes.name, 'Restorable User');
+    assert.strictEqual(restoreRes.sessionVersion, 2, 'sessionVersion incremented on restore');
+
+    const restoredUser = db._state.users.get('cust_restore');
+    assert.strictEqual(restoredUser.isActive, true, 'Account reactivated');
+    assert.strictEqual(restoredUser.deletionRequestedAt, null, 'deletionRequestedAt cleared');
+    assert.strictEqual(restoredUser.scheduledPurgeAt, null, 'scheduledPurgeAt cleared');
+    assert.strictEqual(restoredUser.anonymizedAt, null, 'anonymizedAt remains null');
+    assert.strictEqual(restoredUser.sessionVersion, 2, 'sessionVersion incremented in DB');
+
+    assert.strictEqual(await authMod.requireUser(), null, 'Old session invalid after restore (sessionVersion changed)');
+    cookieRef.token = rawSess;
+    assert.strictEqual(await authMod.requireUser(), null, 'Old session cookie still invalid');
+
+    assert.strictEqual(db._state.auditEvents.length, 2);
+    const cancelAudit = db._state.auditEvents[1];
+    assert.strictEqual(cancelAudit.action, 'ACCOUNT_DELETION_CANCELLED');
+    const auditSerialized = JSON.stringify(cancelAudit);
+    assert.ok(!auditSerialized.includes('restore@goodpets.example'), 'No email PII in audit');
+    assert.ok(!auditSerialized.includes('Restorable User'), 'No name PII in audit');
+  });
+
+  // 21. Rejection of restoration after grace period expires
+  await test('21. Rejection of restoration after grace period expires', async () => {
+    const fixedNow = new Date('2026-12-07T12:00:00.000Z');
+    const purgeTime = new Date('2027-01-06T12:00:00.000Z');
+    const restoreAfterExpiry = new Date('2027-01-10T00:00:00.000Z');
+
+    const db = createMockDb({
+      users: [
+        {
+          id: 'cust_expired_grace',
+          email: 'expired@goodpets.example',
+          name: 'Expired Grace',
+          customerId: '5566',
+          role: 'CUSTOMER',
+          isActive: false,
+          emailVerified: new Date('2026-11-01T10:00:00Z'),
+          deletionRequestedAt: fixedNow,
+          scheduledPurgeAt: purgeTime,
+          anonymizedAt: null,
+          passwordHash,
+          sessionVersion: 2,
+        },
+      ],
+    });
+
+    const { serviceMod } = loadStageBModules(db);
+
+    await assert.rejects(
+      () =>
+        serviceMod.restoreAccountDeletion({
+          email: 'expired@goodpets.example',
+          customerId: '5566',
+          currentPassword: 'CustomerPass123!',
+          now: restoreAfterExpiry,
+          db,
+        }),
+      (e) => e.statusCode === 410 && e.code === 'GRACE_PERIOD_EXPIRED'
+    );
+
+    const u = db._state.users.get('cust_expired_grace');
+    assert.strictEqual(u.isActive, false);
+    assert.strictEqual(u.deletionRequestedAt, fixedNow);
+    assert.strictEqual(u.scheduledPurgeAt, purgeTime);
+    assert.strictEqual(u.anonymizedAt, null);
+    assert.strictEqual(db._state.auditEvents.length, 0);
+  });
+
+  // 22. Rejection of restoration once permanent purge has been claimed
+  await test('22. Rejection of restoration once permanent purge has been claimed', async () => {
+    const fixedNow = new Date('2026-12-07T12:00:00.000Z');
+    const purgeTime = new Date('2027-01-06T12:00:00.000Z');
+    const anonymizedAt = new Date('2027-01-10T02:00:00.000Z');
+
+    const db = createMockDb({
+      users: [
+        {
+          id: 'cust_purged',
+          email: 'purged@goodpets.example',
+          name: 'Purged User',
+          customerId: '7788',
+          role: 'CUSTOMER',
+          isActive: false,
+          emailVerified: new Date('2026-11-01T10:00:00Z'),
+          deletionRequestedAt: fixedNow,
+          scheduledPurgeAt: purgeTime,
+          anonymizedAt: anonymizedAt,
+          passwordHash: null,
+          sessionVersion: 3,
+        },
+      ],
+    });
+
+    const { serviceMod } = loadStageBModules(db);
+
+    await assert.rejects(
+      () =>
+        serviceMod.restoreAccountDeletion({
+          email: 'purged@goodpets.example',
+          customerId: '7788',
+          currentPassword: 'CustomerPass123!',
+          now: new Date('2027-01-05T00:00:00.000Z'),
+          db,
+        }),
+      (e) => e.statusCode === 409 && e.code === 'ACCOUNT_ALREADY_PURGED'
+    );
+
+    const u = db._state.users.get('cust_purged');
+    assert.strictEqual(u.anonymizedAt, anonymizedAt, 'Still anonymised after failed restore');
+    assert.strictEqual(u.isActive, false);
+    assert.strictEqual(db._state.auditEvents.length, 0);
+  });
+
+  // 23. Scheduled purge skipping restored accounts
+  await test('23. Scheduled purge skipping restored accounts', async () => {
+    const fixedNow = new Date('2026-12-07T12:00:00.000Z');
+    const purgeTime = new Date('2027-01-06T12:00:00.000Z');
+    const now = new Date('2027-01-10T02:00:00.000Z');
+    const restoreTime = new Date('2026-12-15T00:00:00.000Z');
+
+    const db = createMockDb({
+      users: [
+        {
+          id: 'cust_to_restore',
+          email: 'restore-then-purge@goodpets.example',
+          name: 'Restore Then Skip',
+          customerId: '9900',
+          role: 'CUSTOMER',
+          isActive: false,
+          emailVerified: new Date('2026-11-01T10:00:00Z'),
+          deletionRequestedAt: fixedNow,
+          scheduledPurgeAt: purgeTime,
+          anonymizedAt: null,
+          passwordHash,
+          sessionVersion: 2,
+        },
+        {
+          id: 'cust_still_pending',
+          email: 'still@goodpets.example',
+          name: 'Still Pending',
+          customerId: '9901',
+          role: 'CUSTOMER',
+          isActive: false,
+          emailVerified: new Date('2026-11-01T10:00:00Z'),
+          deletionRequestedAt: fixedNow,
+          scheduledPurgeAt: purgeTime,
+          anonymizedAt: null,
+          passwordHash,
+          sessionVersion: 2,
+        },
+      ],
+    });
+
+    const { serviceMod, accountDelMod } = loadStageBModules(db);
+
+    const restoreRes = await serviceMod.restoreAccountDeletion({
+      email: 'restore-then-purge@goodpets.example',
+      customerId: '9900',
+      currentPassword: 'CustomerPass123!',
+      now: restoreTime,
+      db,
+    });
+    assert.strictEqual(restoreRes.success, true);
+
+    const batch = await accountDelMod.purgeDeletedAccounts({ batchSize: 10, now, db });
+    assert.strictEqual(batch.candidatesCount, 2);
+    assert.strictEqual(batch.purgedCount, 1);
+    assert.deepStrictEqual(batch.purgedUserIds, ['cust_still_pending']);
+    assert.deepStrictEqual(batch.skippedUserIds, ['cust_to_restore']);
+
+    const restoredUser = db._state.users.get('cust_to_restore');
+    assert.strictEqual(restoredUser.isActive, true);
+    assert.strictEqual(restoredUser.anonymizedAt, null, 'Restored account not anonymised');
+    assert.strictEqual(restoredUser.deletionRequestedAt, null);
+    assert.strictEqual(restoredUser.scheduledPurgeAt, null);
+
+    const purgedUser = db._state.users.get('cust_still_pending');
+    assert.strictEqual(purgedUser.anonymizedAt, now, 'Pending account anonymised');
+  });
+
+  // 24. Race condition between restoration and purge: exactly one succeeds
+  await test('24. Race condition between restoration and purge: exactly one succeeds', async () => {
+    const fixedNow = new Date('2026-12-07T12:00:00.000Z');
+    const purgeTime = new Date('2027-01-06T12:00:00.000Z');
+    const now = new Date('2027-01-10T02:00:00.000Z');
+    const restoreTime = new Date('2026-12-15T00:00:00.000Z');
+
+    const db = createMockDb({
+      users: [
+        {
+          id: 'cust_race',
+          email: 'race@goodpets.example',
+          name: 'Race User',
+          customerId: '1122',
+          role: 'CUSTOMER',
+          isActive: false,
+          emailVerified: new Date('2026-11-01T10:00:00Z'),
+          deletionRequestedAt: fixedNow,
+          scheduledPurgeAt: purgeTime,
+          anonymizedAt: null,
+          passwordHash,
+          sessionVersion: 2,
+        },
+      ],
+      hooks: {
+        onUserLocked: async () => {
+          await new Promise((r) => setTimeout(r, 5));
+        },
+      },
+    });
+
+    const { serviceMod } = loadStageBModules(db);
+
+    const [restoreResult, purgeResult] = await Promise.allSettled([
+      serviceMod.restoreAccountDeletion({
+        email: 'race@goodpets.example',
+        customerId: '1122',
+        currentPassword: 'CustomerPass123!',
+        now: restoreTime,
+        db,
+      }),
+      serviceMod.purgeDeletedAccount('cust_race', { now, db }),
+    ]);
+
+    const outcomes = [];
+    if (restoreResult.status === 'fulfilled') outcomes.push({ op: 'restore', ok: true });
+    else outcomes.push({ op: 'restore', ok: false, err: restoreResult.reason });
+    if (purgeResult.status === 'fulfilled') outcomes.push({ op: 'purge', ok: purgeResult.value.outcome === 'PURGED' });
+    else outcomes.push({ op: 'purge', ok: false, err: purgeResult.reason });
+
+    const successCount = outcomes.filter((o) => o.ok).length;
+    assert.strictEqual(successCount, 1, `Exactly one of restore/purge should succeed, got: ${JSON.stringify(outcomes)}`);
+
+    const u = db._state.users.get('cust_race');
+    if (restoreResult.status === 'fulfilled') {
+      assert.strictEqual(u.isActive, true, 'Restore won: account active');
+      assert.strictEqual(u.anonymizedAt, null, 'Restore won: not anonymised');
+      assert.strictEqual(u.deletionRequestedAt, null, 'Restore won: deletion timestamps cleared');
+      assert.strictEqual(u.scheduledPurgeAt, null, 'Restore won: purge timestamp cleared');
+    } else {
+      assert.strictEqual(u.anonymizedAt, now, 'Purge won: account anonymised');
+      assert.strictEqual(u.isActive, false, 'Purge won: account inactive');
+    }
+  });
+
+  // 25. Restoration rejects wrong credentials (wrong customer ID and wrong password)
+  await test('25. Restoration rejects wrong credentials', async () => {
+    const fixedNow = new Date('2026-12-07T12:00:00.000Z');
+    const purgeTime = new Date('2027-01-06T12:00:00.000Z');
+    const restoreTime = new Date('2026-12-15T00:00:00.000Z');
+
+    const db = createMockDb({
+      users: [
+        {
+          id: 'cust_creds',
+          email: 'creds@goodpets.example',
+          name: 'Creds User',
+          customerId: '4455',
+          role: 'CUSTOMER',
+          isActive: false,
+          emailVerified: new Date('2026-11-01T10:00:00Z'),
+          deletionRequestedAt: fixedNow,
+          scheduledPurgeAt: purgeTime,
+          anonymizedAt: null,
+          passwordHash,
+          sessionVersion: 2,
+        },
+      ],
+    });
+
+    const { serviceMod } = loadStageBModules(db);
+
+    await assert.rejects(
+      () =>
+        serviceMod.restoreAccountDeletion({
+          email: 'creds@goodpets.example',
+          customerId: '0000',
+          currentPassword: 'CustomerPass123!',
+          now: restoreTime,
+          db,
+        }),
+      (e) => e.statusCode === 401 && e.code === 'INVALID_CREDENTIALS'
+    );
+
+    await assert.rejects(
+      () =>
+        serviceMod.restoreAccountDeletion({
+          email: 'creds@goodpets.example',
+          customerId: '4455',
+          currentPassword: 'WrongPassword!',
+          now: restoreTime,
+          db,
+        }),
+      (e) => e.statusCode === 401 && e.code === 'INVALID_CREDENTIALS'
+    );
+
+    await assert.rejects(
+      () =>
+        serviceMod.restoreAccountDeletion({
+          email: 'nobody@goodpets.example',
+          customerId: '4455',
+          currentPassword: 'CustomerPass123!',
+          now: restoreTime,
+          db,
+        }),
+      (e) => e.statusCode === 401 && e.code === 'INVALID_CREDENTIALS'
+    );
+
+    const u = db._state.users.get('cust_creds');
+    assert.strictEqual(u.isActive, false);
+    assert.strictEqual(u.deletionRequestedAt, fixedNow);
+    assert.strictEqual(u.scheduledPurgeAt, purgeTime);
+    assert.strictEqual(db._state.auditEvents.length, 0);
+  });
+
+  // 26. Restoration rejects when no pending deletion exists
+  await test('26. Restoration rejects when no pending deletion exists', async () => {
+    const db = createMockDb({
+      users: [
+        {
+          id: 'cust_active',
+          email: 'active@goodpets.example',
+          name: 'Active User',
+          customerId: '6677',
+          role: 'CUSTOMER',
+          isActive: true,
+          emailVerified: new Date('2026-11-01T10:00:00Z'),
+          deletionRequestedAt: null,
+          scheduledPurgeAt: null,
+          anonymizedAt: null,
+          passwordHash,
+          sessionVersion: 1,
+        },
+      ],
+    });
+
+    const { serviceMod } = loadStageBModules(db);
+
+    await assert.rejects(
+      () =>
+        serviceMod.restoreAccountDeletion({
+          email: 'active@goodpets.example',
+          customerId: '6677',
+          currentPassword: 'CustomerPass123!',
+          now: new Date('2026-12-15T00:00:00.000Z'),
+          db,
+        }),
+      (e) => e.statusCode === 409 && e.code === 'NO_PENDING_DELETION'
+    );
+
+    const u = db._state.users.get('cust_active');
+    assert.strictEqual(u.isActive, true);
+    assert.strictEqual(db._state.auditEvents.length, 0);
   });
 
   console.log(`\n=== Stage B Test Summary: ${passed} passed, ${failed} failed ===`);
