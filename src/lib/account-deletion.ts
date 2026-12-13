@@ -1080,11 +1080,12 @@ export async function purgeDeletedAccounts(
 ): Promise<PurgeDeletedAccountsResult> {
   const db = input?.db ?? prisma;
   const now = input?.now ?? new Date();
+  const startedAt = new Date();
   const rawBatchSize = input?.batchSize ?? DEFAULT_PURGE_BATCH_SIZE;
   const batchSize = Math.min(MAX_PURGE_BATCH_SIZE, Math.max(1, Math.trunc(rawBatchSize)));
 
   console.info(
-    `[account-purge] Starting scheduled purge run (batchSize=${batchSize}, cutoff=${now.toISOString()})`
+    `[account-purge] Starting scheduled purge run (batchSize=${batchSize}, cutoff=${now.toISOString()}, startedAt=${startedAt.toISOString()})`
   );
 
   const candidates = await db.user.findMany({
@@ -1137,8 +1138,10 @@ export async function purgeDeletedAccounts(
     }
   }
 
+  const finishedAt = new Date();
+  const durationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime());
   console.info(
-    `[account-purge] Completed scheduled purge run: candidates=${candidates.length}, purged=${purgedUserIds.length}, skipped=${skippedUserIds.length}, failed=${failedUserIds.length}`
+    `[account-purge] Completed scheduled purge run: candidates=${candidates.length}, purged=${purgedUserIds.length}, skipped=${skippedUserIds.length}, failed=${failedUserIds.length}, startedAt=${startedAt.toISOString()}, finishedAt=${finishedAt.toISOString()}, durationMs=${durationMs}`
   );
 
   return {

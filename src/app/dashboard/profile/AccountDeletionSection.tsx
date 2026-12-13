@@ -1,103 +1,16 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import {
   type AccountDeletionFormErrors,
   announceAccountDeletionRequested,
-  formatScheduledPurgeAt,
   getAccountDeletionRequestErrorMessage,
   validateAccountDeletionForm,
 } from '@/lib/account-deletion-ui';
 
 type DeletionStage = 'idle' | 'info' | 'confirm' | 'success';
-
-export function AccountDeletionSuccessContent({
-  scheduledPurgeAt,
-}: {
-  scheduledPurgeAt: string | null;
-}) {
-  const formattedPurgeAt = formatScheduledPurgeAt(scheduledPurgeAt);
-
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="bg-surface-container-lowest border border-primary rounded-2xl p-5 sm:p-6 shadow-soft space-y-4"
-    >
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        <div className="space-y-1">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container text-[11px] font-bold uppercase tracking-wide">
-            Deletion request accepted
-          </span>
-          <h2 className="type-title-medium sm:type-title-large font-bold text-on-surface">
-            Your account is locked
-          </h2>
-        </div>
-        <span
-          aria-hidden="true"
-          className="w-9 h-9 rounded-full bg-success-container text-on-success-container flex items-center justify-center font-bold shrink-0"
-        >
-          ✓
-        </span>
-      </div>
-
-      <p className="type-body-small text-on-surface-variant leading-relaxed">
-        Your deletion request was accepted. The account is locked now, you have been signed out,
-        and all active sessions have been revoked.
-      </p>
-
-      <div className="rounded-xl bg-background border border-outline-variant p-4 space-y-1">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-          Permanent anonymisation and purge scheduled for
-        </p>
-        <p className="type-title-medium font-bold text-on-surface">
-          {formattedPurgeAt ??
-            'The scheduled date was not returned. Please check your confirmation email.'}
-        </p>
-      </div>
-
-      <div className="rounded-xl bg-primary-container border border-outline-variant p-4 space-y-2">
-        <p className="text-xs font-bold text-on-primary-container">
-          Changed your mind? Restore your account during the grace period.
-        </p>
-        <p className="text-xs text-on-primary-container leading-relaxed">
-          Use your email, 4-digit Customer ID and current password to cancel this request and
-          restore access before the scheduled deletion date.
-        </p>
-        <Link
-          href="/auth/restore"
-          className="inline-flex items-center justify-center px-4 py-2 rounded-full bg-primary text-on-primary text-xs font-bold hover:brightness-95 active:scale-[0.98] transition-all"
-        >
-          Restore account
-        </Link>
-      </div>
-
-      <div className="rounded-xl bg-primary-container border border-outline-variant p-4 space-y-1.5">
-        <p className="text-xs font-bold text-on-primary-container">
-          Restore your account during the grace period
-        </p>
-        <p className="text-xs text-on-primary-container leading-relaxed">
-          You can cancel this request and restore access to your account at any time during the 30-day
-          grace period. Use your email, 4-digit Customer ID and current password to restore access
-          before the scheduled deletion date.
-        </p>
-      </div>
-
-      <p className="text-xs text-on-surface-variant leading-relaxed">
-        Required booking, payment and operational records may be retained in line with Good Pets&apos;
-        retention requirements. The retention matrix is still being completed, so not every record
-        or trace of personal information is guaranteed to be erased after 30 days.
-      </p>
-
-      <p className="text-xs text-on-surface-variant leading-relaxed">
-        You may close this page. You can restore access from the sign-in page at any time before
-        the scheduled deletion date.
-      </p>
-    </div>
-  );
-}
 
 export function AccountDeletionInfoContent() {
   return (
@@ -146,6 +59,7 @@ export function AccountDeletionInfoContent() {
 }
 
 export default function AccountDeletionSection() {
+  const router = useRouter();
   const [stage, setStage] = useState<DeletionStage>('idle');
   const [currentPassword, setCurrentPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -153,7 +67,6 @@ export default function AccountDeletionSection() {
   const [errors, setErrors] = useState<AccountDeletionFormErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [scheduledPurgeAt, setScheduledPurgeAt] = useState<string | null>(null);
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const dialogTitleRef = useRef<HTMLHeadingElement>(null);
@@ -161,7 +74,6 @@ export default function AccountDeletionSection() {
   const confirmationRef = useRef<HTMLInputElement>(null);
   const acknowledgementRef = useRef<HTMLInputElement>(null);
   const submitErrorRef = useRef<HTMLDivElement>(null);
-  const successRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const submittingRef = useRef(false);
   const restoreTriggerFocusRef = useRef(false);
@@ -171,8 +83,6 @@ export default function AccountDeletionSection() {
       dialogTitleRef.current?.focus();
     } else if (stage === 'confirm') {
       passwordRef.current?.focus();
-    } else if (stage === 'success') {
-      successRef.current?.focus();
     } else if (restoreTriggerFocusRef.current) {
       restoreTriggerFocusRef.current = false;
       triggerRef.current?.focus();
@@ -298,67 +208,57 @@ export default function AccountDeletionSection() {
     submittingRef.current = true;
     setSubmitting(true);
 
-    try {
-      const response = await fetch('/api/profile/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(validation.payload),
-        cache: 'no-store',
-      });
-      const data: unknown = await response.json().catch(() => null);
+      try {
+        const response = await fetch('/api/profile/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(validation.payload),
+          cache: 'no-store',
+        });
+        const data: unknown = await response.json().catch(() => null);
 
-      if (!response.ok) {
+        if (!response.ok) {
+          setSubmitError(
+            getAccountDeletionRequestErrorMessage(
+              response.status,
+              data,
+              response.headers.get('Retry-After')
+            )
+          );
+          return;
+        }
+
+        const responseData =
+          typeof data === 'object' && data !== null
+            ? (data as { success?: unknown; scheduledPurgeAt?: unknown })
+            : null;
+
+        if (responseData?.success !== true) {
+          setSubmitError(
+            'Account deletion could not be confirmed. Please try again or contact support.'
+          );
+          return;
+        }
+
+        setCurrentPassword('');
+        setConfirmation('');
+        setAcknowledged(false);
+        setErrors({});
+        setStage('success');
+        announceAccountDeletionRequested();
+
+        // Navigate to the standalone confirmation page using replace navigation
+        // to avoid adding to browser history and prevent back-navigation to the dashboard.
+        router.replace('/account-deletion-confirmation');
+      } catch {
         setSubmitError(
-          getAccountDeletionRequestErrorMessage(
-            response.status,
-            data,
-            response.headers.get('Retry-After')
-          )
+          'Network error while submitting the deletion request. Check your connection and try again.'
         );
-        return;
+      } finally {
+        submittingRef.current = false;
+        setSubmitting(false);
       }
-
-      const responseData =
-        typeof data === 'object' && data !== null
-          ? (data as { success?: unknown; scheduledPurgeAt?: unknown })
-          : null;
-
-      if (responseData?.success !== true) {
-        setSubmitError(
-          'Account deletion could not be confirmed. Please try again or contact support.'
-        );
-        return;
-      }
-
-      const nextScheduledPurgeAt =
-        typeof responseData.scheduledPurgeAt === 'string'
-          ? responseData.scheduledPurgeAt
-          : null;
-
-      setCurrentPassword('');
-      setConfirmation('');
-      setAcknowledged(false);
-      setErrors({});
-      setScheduledPurgeAt(nextScheduledPurgeAt);
-      setStage('success');
-      announceAccountDeletionRequested();
-    } catch {
-      setSubmitError(
-        'Network error while submitting the deletion request. Check your connection and try again.'
-      );
-    } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
-    }
   };
-
-  if (stage === 'success') {
-    return (
-      <div ref={successRef} tabIndex={-1} className="focus:outline-none">
-        <AccountDeletionSuccessContent scheduledPurgeAt={scheduledPurgeAt} />
-      </div>
-    );
-  }
 
   const dialogOpen = stage === 'info' || stage === 'confirm';
 

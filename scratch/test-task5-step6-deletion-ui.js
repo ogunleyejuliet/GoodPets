@@ -32,6 +32,16 @@ function loadTsModule(relPath) {
   mod.paths = Module._nodeModulePaths(path.dirname(fullPath));
   const originalRequire = mod.require.bind(mod);
   mod.require = (request) => {
+    if (request === 'next/navigation') {
+      return {
+        useRouter: () => ({
+          replace: () => {},
+          push: () => {},
+          refresh: () => {},
+          back: () => {},
+        }),
+      };
+    }
     if (request.startsWith('@/')) {
       const mappedRel = path.join('src', request.slice(2));
       for (const suffix of ['.ts', '.tsx', '/index.ts', '/index.tsx']) {
@@ -50,10 +60,12 @@ function loadTsModule(relPath) {
 }
 
 const helpers = loadTsModule('src/lib/account-deletion-ui.ts');
+process.env.AUTH_SECRET =
+  process.env.AUTH_SECRET || 'goodpets-deletion-confirmation-test-secret-32chars!';
+const confirmationHelpers = loadTsModule('src/lib/deletion-confirmation.ts');
 const sectionModule = loadTsModule('src/app/dashboard/profile/AccountDeletionSection.tsx');
 const AccountDeletionSection = sectionModule.default;
 const AccountDeletionInfoContent = sectionModule.AccountDeletionInfoContent;
-const AccountDeletionSuccessContent = sectionModule.AccountDeletionSuccessContent;
 
 const profileFormSource = fs.readFileSync(
   path.resolve(ROOT, 'src/app/dashboard/profile/ProfileForm.tsx'),
@@ -71,6 +83,23 @@ const shellSource = fs.readFileSync(
   path.resolve(ROOT, 'src/app/dashboard/DashboardShell.tsx'),
   'utf8'
 );
+const confirmationPageSource = fs.readFileSync(
+  path.resolve(ROOT, 'src/app/account-deletion-confirmation/page.tsx'),
+  'utf8'
+);
+const deleteRouteSource = fs.readFileSync(
+  path.resolve(ROOT, 'src/app/api/profile/delete/route.ts'),
+  'utf8'
+);
+const restoreRouteSource = fs.readFileSync(
+  path.resolve(ROOT, 'src/app/api/auth/restore/route.ts'),
+  'utf8'
+);
+const dashboardLayoutSource = fs.readFileSync(
+  path.resolve(ROOT, 'src/app/dashboard/layout.tsx'),
+  'utf8'
+);
+const authSource = fs.readFileSync(path.resolve(ROOT, 'src/lib/auth.ts'), 'utf8');
 
 let passed = 0;
 const failures = [];
@@ -279,57 +308,165 @@ test('safe API error messages cover validation, auth, rate limit and server erro
   );
 });
 
-test('success state displays scheduled purge time in Africa/Lagos', () => {
-  const markup = renderToStaticMarkup(
-    React.createElement(AccountDeletionSuccessContent, {
-      scheduledPurgeAt: '2026-12-08T12:00:00.000Z',
-    })
+test('confirmation date formatting uses the service date in Africa/Lagos', () => {
+  assert.equal(
+    helpers.formatScheduledPurgeAt('2026-12-08T12:00:00.000Z'),
+    '8 December 2026 at 13:00 (Africa/Lagos)'
   );
-  assert.match(markup, /Your account is locked/);
-  assert.match(markup, /8 December 2026 at 13:00 \(Africa\/Lagos\)/);
-  assert.match(markup, /signed out/);
-  assert.match(markup, /Restore account/);
-  assert.match(markup, /30-day grace period|before the scheduled deletion date/i);
-  assert.match(markup, /records may be retained/i);
-  assert.doesNotMatch(markup, /cannot be cancelled or reversed|does not offer account restoration/i);
 });
 
-test('success state never navigates or refreshes the page', () => {
-  assert.doesNotMatch(
-    sectionSource,
-    /useRouter|router\.(push|replace|refresh)|window\.location|location\.reload/
-  );
+test('deletion success navigates with replace to the standalone confirmation page', () => {
+  assert.match(sectionSource, /router\.replace\('\/account-deletion-confirmation'\)/);
+  assert.match(sectionSource, /announceAccountDeletionRequested\(\)/);
   assert.match(sectionSource, /setStage\('success'\)/);
+  assert.doesNotMatch(sectionSource, /AccountDeletionSuccessContent/);
+  assert.doesNotMatch(sectionSource, /window\.location|location\.reload/);
   assert.match(shellSource, /ACCOUNT_DELETION_LOCK_EVENT/);
   assert.match(
     shellSource,
     /if \(checkingSessionRef\.current \|\| accountDeletionLockedRef\.current\) return;/
   );
-  assert.match(shellSource, /accountDeletionLockedRef\.current = true/);
 });
 
-test('success state offers the restoration route without an automatic redirect', () => {
-  assert.match(sectionSource, /href="\/auth\/restore"/);
-  assert.match(sectionSource, /Restore account/);
-  assert.doesNotMatch(sectionSource, /api\/profile\/restore|api\/profile\/cancel/i);
-  const successMarkup = renderToStaticMarkup(
-    React.createElement(AccountDeletionSuccessContent, {
-      scheduledPurgeAt: '2026-12-08T12:00:00.000Z',
-    })
+test('standalone confirmation page is server-verified and outside the dashboard shell', () => {
+  assert.doesNotMatch(confirmationPageSource, /^['"]use client['"]/m);
+  assert.match(confirmationPageSource, /from 'next\/headers'/);
+  assert.match(confirmationPageSource, /verifyDeletionConfirmation/);
+  assert.match(
+    confirmationPageSource,
+    /cookies\(\)\.get\(DELETION_CONFIRMATION_COOKIE_NAME\)/
   );
-  assert.match(successMarkup, /href="\/auth\/restore"/);
-  assert.match(successMarkup, /Restore account/);
-  assert.match(successMarkup, /Restore your account during the grace period/i);
-  assert.match(successMarkup, /30-day grace period/i);
+  assert.match(confirmationPageSource, /export const dynamic = 'force-dynamic'/);
+  assert.doesNotMatch(confirmationPageSource, /DashboardShell|useSearchParams|document\.cookie/);
+  assert.match(confirmationPageSource, /href="\/auth\/restore"/);
+  assert.match(confirmationPageSource, /Restore account/);
+  assert.match(confirmationPageSource, /30-day grace period/i);
+  assert.match(confirmationPageSource, /no longer available/);
+  assert.match(confirmationPageSource, /role="status"/);
 });
 
 test('missing or invalid scheduled dates fall back without inventing a date', () => {
   assert.equal(helpers.formatScheduledPurgeAt(null), null);
   assert.equal(helpers.formatScheduledPurgeAt('not-a-date'), null);
-  const markup = renderToStaticMarkup(
-    React.createElement(AccountDeletionSuccessContent, { scheduledPurgeAt: 'invalid' })
+  assert.match(confirmationPageSource, /The scheduled date was not returned/);
+});
+
+test('signed confirmation round-trips the service purge date', () => {
+  const value = confirmationHelpers.signDeletionConfirmation({
+    scheduledPurgeAt: '2027-01-10T12:00:00.000Z',
+  });
+  assert.ok(value);
+  const verified = confirmationHelpers.verifyDeletionConfirmation(
+    value,
+    new Date('2026-12-11T00:00:00.000Z')
   );
-  assert.match(markup, /scheduled date was not returned/i);
+  assert.ok(verified);
+  assert.equal(verified.scheduledPurgeAt, '2027-01-10T12:00:00.000Z');
+  assert.doesNotMatch(value, /2027-01-10/);
+});
+
+test('signed confirmation rejects tampered payloads and signatures', () => {
+  const value = confirmationHelpers.signDeletionConfirmation({
+    scheduledPurgeAt: '2027-01-10T12:00:00.000Z',
+  });
+  assert.ok(value);
+  const [payload, signature] = value.split('.');
+  const flippedPayload = (payload[0] === 'A' ? 'B' : 'A') + payload.slice(1);
+  assert.equal(
+    confirmationHelpers.verifyDeletionConfirmation(`${flippedPayload}.${signature}`),
+    null
+  );
+  const flippedSignature =
+    (signature[0] === 'A' ? 'B' : 'A') + signature.slice(1);
+  assert.equal(
+    confirmationHelpers.verifyDeletionConfirmation(`${payload}.${flippedSignature}`),
+    null
+  );
+});
+
+test('signed confirmation rejects malformed and missing values', () => {
+  for (const value of [undefined, null, '', 'plain', 'a.b.c', '..', 'x'.repeat(2048)]) {
+    assert.equal(confirmationHelpers.verifyDeletionConfirmation(value), null);
+  }
+});
+
+test('signed confirmation rejects expired values', () => {
+  const value = confirmationHelpers.signDeletionConfirmation({
+    scheduledPurgeAt: '2027-01-10T12:00:00.000Z',
+    now: new Date('2026-12-11T00:00:00.000Z'),
+    ttlSeconds: 60,
+  });
+  assert.ok(value);
+  assert.ok(
+    confirmationHelpers.verifyDeletionConfirmation(
+      value,
+      new Date('2026-12-11T00:00:30.000Z')
+    )
+  );
+  assert.equal(
+    confirmationHelpers.verifyDeletionConfirmation(
+      value,
+      new Date('2026-12-11T00:02:00.000Z')
+    ),
+    null
+  );
+});
+
+test('signed confirmation fails closed without AUTH_SECRET', () => {
+  const saved = process.env.AUTH_SECRET;
+  delete process.env.AUTH_SECRET;
+  try {
+    assert.equal(
+      confirmationHelpers.signDeletionConfirmation({
+        scheduledPurgeAt: '2027-01-10T12:00:00.000Z',
+      }),
+      null
+    );
+    assert.equal(confirmationHelpers.verifyDeletionConfirmation('any.value'), null);
+  } finally {
+    process.env.AUTH_SECRET = saved;
+  }
+});
+
+test('deletion API signs the confirmation cookie and stores no plain date or PII', () => {
+  assert.match(deleteRouteSource, /signDeletionConfirmation\(\{/);
+  assert.match(deleteRouteSource, /scheduledPurgeAt: result\.scheduledPurgeAt/);
+  assert.match(deleteRouteSource, /getDeletionConfirmationCookieOptions/);
+  assert.doesNotMatch(deleteRouteSource, /deletion-conf-purge-at/);
+});
+
+test('successful restoration clears the signed confirmation cookie', () => {
+  assert.match(restoreRouteSource, /getDeletionConfirmationCookieOptions\(0\)/);
+  assert.match(
+    restoreRouteSource,
+    /response\.cookies\.set\(clearedConfirmationCookie\.name, '', clearedConfirmationCookie\)/
+  );
+});
+
+test('dashboard redirect uses reactive state and covers every dashboard subroute', () => {
+  assert.match(
+    shellSource,
+    /const \[accountDeletionLocked, setAccountDeletionLocked\] = useState\(false\)/
+  );
+  assert.match(shellSource, /setAccountDeletionLocked\(true\)/);
+  assert.match(shellSource, /if \(!accountDeletionLocked\) return;/);
+  assert.match(shellSource, /pathname\.startsWith\('\/dashboard'\)/);
+  assert.doesNotMatch(
+    shellSource,
+    /\}, \[accountDeletionLockedRef\.current, pathname, router\]\)/
+  );
+});
+
+test('server-side guards reject locked and revoked dashboard sessions', () => {
+  assert.match(dashboardLayoutSource, /const user = await requireUser\(\)/);
+  assert.match(
+    dashboardLayoutSource,
+    /if \(!user\) \{\s*redirect\('\/auth\?mode=login&returnUrl=%2Fdashboard'\);\s*\}/
+  );
+  assert.match(authSource, /session\.expiresAt <= now/);
+  assert.match(authSource, /isUserAccountLocked\(user\)/);
+  assert.match(authSource, /session\.sessionVersion !== user\.sessionVersion/);
+  assert.match(authSource, /prisma\.session\.findUnique/);
 });
 
 // ---- Restoration Logic Tests (direct condition checks) ----
@@ -464,10 +601,15 @@ try {
 
 // Test 8: Grace period lasts exactly 30 days
 try {
-  const graceMs = 30 * 24 * 60 * 60 * 1000;
-  const actualMs = ACCOUNT_DELETION_GRACE_MS;
-  // We can't import ACCOUNT_DELETION_GRACE_MS here, so just verify the constant exists conceptually
-  // The important thing is that the grace period is 30 days
+  const accountDeletionSource = fs.readFileSync(
+    path.resolve(ROOT, 'src/lib/account-deletion.ts'),
+    'utf8'
+  );
+  assert.match(accountDeletionSource, /ACCOUNT_DELETION_GRACE_DAYS = 30/);
+  assert.match(
+    accountDeletionSource,
+    /ACCOUNT_DELETION_GRACE_DAYS \* 24 \* 60 \* 60 \* 1000/
+  );
   passed++;
   console.log('PASS: Grace period is 30 days (constant defined)');
 } catch (error) {

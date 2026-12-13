@@ -9,6 +9,10 @@ import {
   requestAccountDeletion,
 } from '@/lib/account-deletion';
 import {
+  getDeletionConfirmationCookieOptions,
+  signDeletionConfirmation,
+} from '@/lib/deletion-confirmation';
+import {
   customerAccountDeletionSchema,
   PROTECTED_DELETION_REQUEST_FIELDS,
 } from '@/lib/validations/account-deletion';
@@ -137,7 +141,7 @@ export async function POST(request: NextRequest) {
       `POST /api/profile/delete - Status: 200 - Deletion scheduled for userId=${user.id}`
     );
 
-    const clearCookieOpts = getSessionCookieOptions(0);
+    // Create the response first, then set cookies on it
     const response = NextResponse.json(
       {
         success: true,
@@ -146,6 +150,22 @@ export async function POST(request: NextRequest) {
       },
       { status: 200 }
     );
+
+    // Set a signed, HttpOnly confirmation cookie so the standalone confirmation page
+    // can verify and display the service-returned purge date after the session is cleared.
+    const confirmationValue = signDeletionConfirmation({
+      scheduledPurgeAt: result.scheduledPurgeAt,
+    });
+    if (confirmationValue) {
+      const confirmationCookieOptions = getDeletionConfirmationCookieOptions();
+      response.cookies.set(
+        confirmationCookieOptions.name,
+        confirmationValue,
+        confirmationCookieOptions
+      );
+    }
+
+    const clearCookieOpts = getSessionCookieOptions(0);
     response.cookies.set(clearCookieOpts.name, '', clearCookieOpts);
     return response;
   } catch (error) {

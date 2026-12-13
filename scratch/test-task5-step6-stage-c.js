@@ -735,6 +735,15 @@ async function run() {
     assert.strictEqual(expiredCookie.value, '');
     assert.strictEqual(expiredCookie.maxAge, 0);
 
+    // Signed deletion confirmation cookie: present, HttpOnly, opaque, no PII/plain date
+    const confirmationCookie = resOk.cookies.get('goodpets_deletion_confirmation');
+    assert.ok(confirmationCookie);
+    assert.strictEqual(confirmationCookie.httpOnly, true);
+    assert.strictEqual(confirmationCookie.sameSite, 'lax');
+    assert.strictEqual(confirmationCookie.path, '/');
+    assert.ok(!confirmationCookie.value.includes('ada.api@goodpets.example'));
+    assert.ok(!confirmationCookie.value.includes(bodyOk.scheduledPurgeAt));
+
     // Pending hold released & session immediately invalidated
     assert.strictEqual(db._state.capacityUnits.get('cu_api_1').reserved, 0);
     assert.strictEqual(db._state.bookings.get('bk_api_pend').status, 'EXPIRED');
@@ -1111,7 +1120,6 @@ async function run() {
 
   // 8, 9 & 10. Per-account failure isolation, PII-free sanitised logs & Inngest cron registration
   await test('8, 9 & 10. Batch isolates per-account failures, logs zero PII, and Inngest cron uses Africa/Lagos daily schedule & safe retries', async () => {
-    const now = new Date('2027-01-10T02:00:00.000Z');
     let failSecond = true;
     const db = createStageCMockDb({
       users: [
@@ -1122,8 +1130,8 @@ async function run() {
           phone: '+2348010001111',
           role: 'CUSTOMER',
           isActive: false,
-          deletionRequestedAt: new Date('2026-12-01T00:00:00Z'),
-          scheduledPurgeAt: new Date('2026-12-31T00:00:00Z'),
+          deletionRequestedAt: new Date('2020-11-01T00:00:00Z'),
+          scheduledPurgeAt: new Date('2020-12-01T00:00:00Z'),
           anonymizedAt: null,
           sessionVersion: 2,
         },
@@ -1134,8 +1142,8 @@ async function run() {
           phone: '+2348020002222',
           role: 'CUSTOMER',
           isActive: false,
-          deletionRequestedAt: new Date('2026-12-02T00:00:00Z'),
-          scheduledPurgeAt: new Date('2027-01-01T00:00:00Z'),
+          deletionRequestedAt: new Date('2020-11-02T00:00:00Z'),
+          scheduledPurgeAt: new Date('2020-12-02T00:00:00Z'),
           anonymizedAt: null,
           sessionVersion: 2,
         },
@@ -1146,8 +1154,8 @@ async function run() {
           phone: '+2348030003333',
           role: 'CUSTOMER',
           isActive: false,
-          deletionRequestedAt: new Date('2026-12-03T00:00:00Z'),
-          scheduledPurgeAt: new Date('2027-01-02T00:00:00Z'),
+          deletionRequestedAt: new Date('2020-11-03T00:00:00Z'),
+          scheduledPurgeAt: new Date('2020-12-03T00:00:00Z'),
           anonymizedAt: null,
           sessionVersion: 2,
         },
@@ -1165,26 +1173,78 @@ async function run() {
     console.error = (...args) => capturedLogs.push(args.join(' '));
 
     const { purgeInngestMod } = loadStageCStack(db);
-    let summary1;
+
+    // Faithful Inngest step memoisation: successful step results are replayed from
+    // the memo; a failed step is NOT memoised and re-executes on retry.
+    const stepMemo = new Map();
+    const createMemoisedStep = () => ({
+      run: async (id, fn) => {
+        if (stepMemo.has(id)) {
+          return stepMemo.get(id);
+        }
+        const value = await fn();
+        stepMemo.set(id, value);
+        return value;
+      },
+    });
+
+    let summary2;
     try {
-      summary1 = await purgeInngestMod.runScheduledAccountPurge({ batchSize: 10, now, db });
+      await assert.rejects(
+        () => purgeInngestMod.purgeDeletedAccountsFunction.handler({ step: createMemoisedStep() }),
+        /failed account/i
+      );
+      assert.strictEqual(stepMemo.size, 0, 'A failed step must not be memoised');
+
+      assert.strictEqual(db._state.users.get('u_iso_1').email, 'deleted-u_iso_1@anonymized.invalid');
+      assert.strictEqual(db._state.users.get('u_iso_2').email, 'second.pii@secret.example');
+      assert.strictEqual(db._state.users.get('u_iso_3').email, 'deleted-u_iso_3@anonymized.invalid');
+
+      // Retry (same run, same memo) must genuinely re-execute the failed step.
+      failSecond = false;
+      summary2 = await purgeInngestMod.purgeDeletedAccountsFunction.handler({
+        step: createMemoisedStep(),
+      });
+      assert.strictEqual(summary2.success, true);
+      assert.strictEqual(summary2.candidatesCount, 1);
+      assert.strictEqual(summary2.purgedCount, 1);
+      assert.strictEqual(summary2.failedCount, 0);
+      assert.strictEqual(stepMemo.size, 1, 'Successful step result is memoised after retry');
+      assert.strictEqual(db._state.users.get('u_iso_2').email, 'deleted-u_iso_2@anonymized.invalid');
+
+      // A replay of the completed step must return the memoised summary and add no logs.
+      const logCountBeforeReplay = capturedLogs.length;
+      const replayed = await purgeInngestMod.purgeDeletedAccountsFunction.handler({
+        step: createMemoisedStep(),
+      });
+      assert.deepStrictEqual(replayed, summary2);
+      assert.strictEqual(capturedLogs.length, logCountBeforeReplay, 'Memoised replay must not re-run the purge');
     } finally {
       console.info = origInfo;
       console.error = origError;
     }
 
-    assert.strictEqual(summary1.success, false);
-    assert.strictEqual(summary1.candidatesCount, 3);
-    assert.strictEqual(summary1.purgedCount, 2);
-    assert.strictEqual(summary1.failedCount, 1);
-    assert.strictEqual(db._state.users.get('u_iso_1').email, 'deleted-u_iso_1@anonymized.invalid');
-    assert.strictEqual(db._state.users.get('u_iso_2').email, 'second.pii@secret.example');
-    assert.strictEqual(db._state.users.get('u_iso_3').email, 'deleted-u_iso_3@anonymized.invalid');
-
-    // Sanitised log verification: zero emails, names, or phones
+    // Sanitised log verification: start/finish timing plus zero emails, names, or phones
     const allLogs = capturedLogs.join('\n');
     assert.ok(allLogs.includes('Starting scheduled purge run'));
-    assert.ok(allLogs.includes('Completed scheduled purge run: candidates=3, purged=2, skipped=0, failed=1'));
+    assert.ok(
+      allLogs.includes('Completed scheduled purge run: candidates=3, purged=2, skipped=0, failed=1'),
+      'First attempt must log partial-failure counts'
+    );
+    assert.ok(
+      allLogs.includes('Completed scheduled purge run: candidates=1, purged=1, skipped=0, failed=0'),
+      'Retry must log the re-executed batch counts'
+    );
+    const timingMatches = [...allLogs.matchAll(/startedAt=([^,)]+), finishedAt=([^,)]+), durationMs=(\d+)/g)];
+    assert.ok(timingMatches.length >= 2, 'Both purge attempts must log startedAt, finishedAt and durationMs');
+    for (const [, startedAt, finishedAt, durationMs] of timingMatches) {
+      const start = Date.parse(startedAt);
+      const finish = Date.parse(finishedAt);
+      assert.ok(!Number.isNaN(start), `Invalid startedAt: ${startedAt}`);
+      assert.ok(!Number.isNaN(finish), `Invalid finishedAt: ${finishedAt}`);
+      assert.ok(finish >= start, 'finishedAt must not precede startedAt');
+      assert.ok(Number(durationMs) >= 0, 'durationMs must be non-negative');
+    }
     for (const secret of [
       'first.pii@secret.example',
       'second.pii@secret.example',
@@ -1201,22 +1261,6 @@ async function run() {
     // Inngest function configuration & retry on partial failure
     assert.strictEqual(purgeInngestMod.purgeDeletedAccountsFunction.cfg.id, 'purge-deleted-accounts');
     assert.strictEqual(purgeInngestMod.purgeDeletedAccountsFunction.cfg.triggers[0].cron, 'TZ=Africa/Lagos 0 2 * * *');
-
-    await assert.rejects(
-      () =>
-        purgeInngestMod.purgeDeletedAccountsFunction.handler({
-          step: { run: async (_id, fn) => summary1 || (await fn()) },
-        }),
-      /failed account/i
-    );
-
-    // Retry clears u_iso_2 once transient error resolves without repeating u_iso_1 or u_iso_3
-    failSecond = false;
-    const summary2 = await purgeInngestMod.runScheduledAccountPurge({ batchSize: 10, now, db });
-    assert.strictEqual(summary2.success, true);
-    assert.strictEqual(summary2.candidatesCount, 1);
-    assert.strictEqual(summary2.purgedCount, 1);
-    assert.strictEqual(db._state.users.get('u_iso_2').email, 'deleted-u_iso_2@anonymized.invalid');
 
     // Verify /api/inngest exports all 6 registered functions including purgeDeletedAccountsFunction
     let registeredFns = [];

@@ -9,6 +9,7 @@ import {
   restoreAccountDeletion,
 } from '@/lib/account-deletion';
 import { customerAccountRestoreSchema } from '@/lib/validations/account-deletion';
+import { getDeletionConfirmationCookieOptions } from '@/lib/deletion-confirmation';
 import {
   decrementRateLimits,
   deriveRateLimitKey,
@@ -171,6 +172,11 @@ export async function POST(request: NextRequest) {
     if (sessionCookie) {
       response.cookies.set(sessionCookie.name, sessionCookie.value, sessionCookie.options);
     }
+
+    // Restoration cancelled the deletion request, so the confirmation cookie must not
+    // remain and show a stale account-locked message on later visits.
+    const clearedConfirmationCookie = getDeletionConfirmationCookieOptions(0);
+    response.cookies.set(clearedConfirmationCookie.name, '', clearedConfirmationCookie);
 
     console.info(
       `[${timestamp}] POST /api/auth/restore - Status: 200 - userId=${result.userId}`

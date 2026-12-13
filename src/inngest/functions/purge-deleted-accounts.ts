@@ -60,17 +60,21 @@ export const purgeDeletedAccountsFunction = inngest.createFunction(
     triggers: [{ cron: ACCOUNT_PURGE_CRON }],
   },
   async ({ step }: { step: any }) => {
-    const summary = await step.run('purge-deleted-accounts-batch', async () => {
-      return await runScheduledAccountPurge();
+    return await step.run('purge-deleted-accounts-batch', async () => {
+      const summary = await runScheduledAccountPurge();
+
+      if (summary.failedCount > 0) {
+        // Throw inside step.run so Inngest retries THIS step. Throwing after a
+        // successful step would return the memoised summary and never re-run the
+        // batch. Re-running is safe: already-purged accounts are skipped by the
+        // atomic anonymizedAt claim, so only failed accounts are processed again.
+        throw new RetryAfterError(
+          `Account purge completed with ${summary.failedCount} failed account(s); scheduling retry.`,
+          60000
+        );
+      }
+
+      return summary;
     });
-
-    if (summary.failedCount > 0) {
-      throw new RetryAfterError(
-        `Account purge completed with ${summary.failedCount} failed account(s); scheduling retry.`,
-        60000
-      );
-    }
-
-    return summary;
   }
 );

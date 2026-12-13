@@ -178,6 +178,40 @@ function createMockDb(seed = {}) {
       return 0;
     },
     user: {
+      findMany: async ({ where = {}, orderBy, take } = {}) => {
+        let rows = [...users.values()].filter((u) => {
+          if (where.role && u.role !== where.role) return false;
+          if ('anonymizedAt' in where) {
+            if (where.anonymizedAt === null && u.anonymizedAt != null) return false;
+            if (where.anonymizedAt?.not === null && u.anonymizedAt == null) return false;
+          }
+          if ('deletionRequestedAt' in where) {
+            if (where.deletionRequestedAt === null && u.deletionRequestedAt != null) return false;
+            if (where.deletionRequestedAt?.not === null && u.deletionRequestedAt == null) return false;
+          }
+          if (where.scheduledPurgeAt?.lte) {
+            if (
+              !u.scheduledPurgeAt ||
+              new Date(u.scheduledPurgeAt).getTime() >
+                new Date(where.scheduledPurgeAt.lte).getTime()
+            ) {
+              return false;
+            }
+          }
+          return true;
+        });
+        if (orderBy?.scheduledPurgeAt === 'asc') {
+          rows.sort(
+            (a, b) =>
+              new Date(a.scheduledPurgeAt).getTime() -
+              new Date(b.scheduledPurgeAt).getTime()
+          );
+        }
+        if (typeof take === 'number') {
+          rows = rows.slice(0, take);
+        }
+        return rows.map((r) => ({ ...r }));
+      },
       findUnique: async ({ where }) => {
         const u = where.id
           ? users.get(where.id)
@@ -196,6 +230,39 @@ function createMockDb(seed = {}) {
           }
         }
         return { ...u };
+      },
+      updateMany: async ({ where = {}, data = {} }) => {
+        let count = 0;
+        for (const u of users.values()) {
+          if (where.id && u.id !== where.id) continue;
+          if (where.role && u.role !== where.role) continue;
+          if ('anonymizedAt' in where) {
+            if (where.anonymizedAt === null && u.anonymizedAt != null) continue;
+            if (where.anonymizedAt?.not === null && u.anonymizedAt == null) continue;
+          }
+          if ('deletionRequestedAt' in where) {
+            if (where.deletionRequestedAt === null && u.deletionRequestedAt != null) continue;
+            if (where.deletionRequestedAt?.not === null && u.deletionRequestedAt == null) continue;
+          }
+          if (where.scheduledPurgeAt?.gt) {
+            const cutoff = new Date(where.scheduledPurgeAt.gt).getTime();
+            if (!u.scheduledPurgeAt || new Date(u.scheduledPurgeAt).getTime() <= cutoff) continue;
+          }
+          if (where.scheduledPurgeAt?.lte) {
+            const cutoff = new Date(where.scheduledPurgeAt.lte).getTime();
+            if (!u.scheduledPurgeAt || new Date(u.scheduledPurgeAt).getTime() > cutoff) continue;
+          }
+          if (data.sessionVersion && typeof data.sessionVersion === 'object' && data.sessionVersion.increment) {
+            u.sessionVersion += data.sessionVersion.increment;
+          }
+          for (const [k, v] of Object.entries(data)) {
+            if (k !== 'sessionVersion' || typeof v === 'number') {
+              u[k] = v;
+            }
+          }
+          count++;
+        }
+        return { count };
       },
     },
     session: {
@@ -1976,14 +2043,18 @@ async function run() {
     assert.strictEqual(restoreRes.email, 'restore@goodpets.example');
     assert.strictEqual(restoreRes.customerId, '3344');
     assert.strictEqual(restoreRes.name, 'Restorable User');
-    assert.strictEqual(restoreRes.sessionVersion, 2, 'sessionVersion incremented on restore');
+    assert.strictEqual(
+      restoreRes.sessionVersion,
+      3,
+      'sessionVersion incremented by deletion revocation (1->2) and restore (2->3)'
+    );
 
     const restoredUser = db._state.users.get('cust_restore');
     assert.strictEqual(restoredUser.isActive, true, 'Account reactivated');
     assert.strictEqual(restoredUser.deletionRequestedAt, null, 'deletionRequestedAt cleared');
     assert.strictEqual(restoredUser.scheduledPurgeAt, null, 'scheduledPurgeAt cleared');
     assert.strictEqual(restoredUser.anonymizedAt, null, 'anonymizedAt remains null');
-    assert.strictEqual(restoredUser.sessionVersion, 2, 'sessionVersion incremented in DB');
+    assert.strictEqual(restoredUser.sessionVersion, 3, 'sessionVersion incremented in DB');
 
     assert.strictEqual(await authMod.requireUser(), null, 'Old session invalid after restore (sessionVersion changed)');
     cookieRef.token = rawSess;
@@ -2080,7 +2151,12 @@ async function run() {
           now: new Date('2027-01-05T00:00:00.000Z'),
           db,
         }),
-      (e) => e.statusCode === 409 && e.code === 'ACCOUNT_ALREADY_PURGED'
+      // A purged account has passwordHash = null, so identity cannot be proven and
+      // INVALID_CREDENTIALS is returned before the anonymisation branch is reachable.
+      // Both outcomes must reject permanently; no state may change.
+      (e) =>
+        (e.statusCode === 401 && e.code === 'INVALID_CREDENTIALS') ||
+        (e.statusCode === 409 && e.code === 'ACCOUNT_ALREADY_PURGED')
     );
 
     const u = db._state.users.get('cust_purged');
@@ -2129,7 +2205,7 @@ async function run() {
       ],
     });
 
-    const { serviceMod, accountDelMod } = loadStageBModules(db);
+    const { serviceMod } = loadStageBModules(db);
 
     const restoreRes = await serviceMod.restoreAccountDeletion({
       email: 'restore-then-purge@goodpets.example',
@@ -2140,11 +2216,13 @@ async function run() {
     });
     assert.strictEqual(restoreRes.success, true);
 
-    const batch = await accountDelMod.purgeDeletedAccounts({ batchSize: 10, now, db });
-    assert.strictEqual(batch.candidatesCount, 2);
+    const batch = await serviceMod.purgeDeletedAccounts({ batchSize: 10, now, db });
+    // Restore clears deletionRequestedAt/scheduledPurgeAt, so the candidate query
+    // already excludes the restored account: it is never even selected for purge.
+    assert.strictEqual(batch.candidatesCount, 1);
     assert.strictEqual(batch.purgedCount, 1);
     assert.deepStrictEqual(batch.purgedUserIds, ['cust_still_pending']);
-    assert.deepStrictEqual(batch.skippedUserIds, ['cust_to_restore']);
+    assert.deepStrictEqual(batch.skippedUserIds, []);
 
     const restoredUser = db._state.users.get('cust_to_restore');
     assert.strictEqual(restoredUser.isActive, true);

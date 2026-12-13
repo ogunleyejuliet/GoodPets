@@ -1,0 +1,303 @@
+PS C:\Users\hp\Desktop\GoodPets> node scratch/evidence-13-14-purge-db.js run-two --expected-db=goodpets_task5_purge_test --expected-host=localhost --i-approve-isolated-db=yes
+=== GoodPets Task 5 Evidence — Scheduled purge run two ===
+executedAt: 2026-12-12T23:33:57.839Z
+database: localhost:5432/goodpets_task5_purge_test?schema=public
+functionId: purge-deleted-accounts
+cron: [{"cron":"TZ=Africa/Lagos 0 2 * * *"}]
+retries: 2
+execution: local invocation of the actual scheduled Inngest function handler; step.run executes the batch once (no Inngest server)
+--- BEFORE ---
+{
+  "label": "run-two:before",
+  "capturedAt": "2026-12-12T23:33:57.041Z",
+  "database": {
+    "host": "localhost",
+    "port": "5432",
+    "databaseName": "goodpets_task5_purge_test",
+    "schema": "public",
+    "display": "localhost:5432/goodpets_task5_purge_test?schema=public"
+  },
+  "users": [
+    {
+      "id": "t5purge_active",
+      "email": "task5-purge-evidence-active@example.test",
+      "customerId": "9104",
+      "name": "Task 5 Purge t5purge_active",
+      "phone": "+2348000000000",
+      "passwordHashSet": true,
+      "isActive": true,
+      "deletionRequestedAt": null,
+      "scheduledPurgeAt": null,
+      "anonymizedAt": null,
+      "sessionVersion": 1
+    },
+    {
+      "id": "t5purge_anonymised",
+      "email": "deleted-t5purge_anonymised@anonymized.invalid",
+      "customerId": null,
+      "name": null,
+      "phone": null,
+      "passwordHashSet": false,
+      "isActive": false,
+      "deletionRequestedAt": "2026-10-28T23:30:11.662Z",
+      "scheduledPurgeAt": "2026-11-27T23:30:11.662Z",
+      "anonymizedAt": "2026-12-07T23:30:11.662Z",
+      "sessionVersion": 3
+    },
+    {
+      "id": "t5purge_expired",
+      "email": "deleted-t5purge_expired@anonymized.invalid",
+      "customerId": null,
+      "name": null,
+      "phone": null,
+      "passwordHashSet": false,
+      "isActive": false,
+      "deletionRequestedAt": "2026-11-11T23:30:11.662Z",
+      "scheduledPurgeAt": "2026-12-11T23:30:11.662Z",
+      "anonymizedAt": "2026-12-12T23:30:56.149Z",
+      "sessionVersion": 3
+    },
+    {
+      "id": "t5purge_grace",
+      "email": "task5-purge-evidence-grace@example.test",
+      "customerId": "9102",
+      "name": "Task 5 Purge In Grace",
+      "phone": "+2348000000002",
+      "passwordHashSet": true,
+      "isActive": false,
+      "deletionRequestedAt": "2026-11-22T23:30:11.662Z",
+      "scheduledPurgeAt": "2026-12-22T23:30:11.662Z",
+      "anonymizedAt": null,
+      "sessionVersion": 2
+    },
+    {
+      "id": "t5purge_restored",
+      "email": "task5-purge-evidence-restored@example.test",
+      "customerId": "9103",
+      "name": "Task 5 Purge t5purge_restored",
+      "phone": "+2348000000000",
+      "passwordHashSet": true,
+      "isActive": true,
+      "deletionRequestedAt": null,
+      "scheduledPurgeAt": null,
+      "anonymizedAt": null,
+      "sessionVersion": 1
+    }
+  ],
+  "expiredAccount": {
+    "email": "deleted-t5purge_expired@anonymized.invalid",
+    "anonymizedAt": "2026-12-12T23:30:56.149Z",
+    "counts": {
+      "sessions": 0,
+      "authTokens": 0,
+      "emailOutbox": 0,
+      "conversations": 0,
+      "messages": 0,
+      "pets": 1,
+      "bookings": 1,
+      "payments": 1,
+      "auditEvents": 2
+    }
+  },
+  "expiredPets": [
+    {
+      "id": "t5purge_pet_booked",
+      "name": "Anonymised Pet",
+      "breed": null,
+      "careNotes": null,
+      "archivedAt": "2026-12-12T23:30:56.149Z"
+    }
+  ],
+  "expiredBookings": [
+    {
+      "id": "t5purge_booking",
+      "reference": "T5PURGE-BOOKING-1",
+      "status": "CONFIRMED",
+      "petNameSnapshot": "Anonymised Pet",
+      "totalKobo": 2500000
+    }
+  ],
+  "expiredPayments": [
+    {
+      "id": "t5purge_payment",
+      "reference": "T5PURGE-PAYMENT-1",
+      "status": "SUCCEEDED",
+      "amountKobo": 2500000
+    }
+  ],
+  "auditEvents": [
+    {
+      "id": "t5purge_audit_baseline",
+      "action": "TASK5_PURGE_FIXTURE_BASELINE",
+      "entityId": "t5purge_expired",
+      "note": "TASK5_PURGE_FIXTURE: synthetic baseline audit",
+      "createdAt": "2026-12-12T23:30:11.779Z"
+    },
+    {
+      "id": "cmxl1t54w0001tpv05vzypf3q",
+      "action": "ACCOUNT_PURGED",
+      "entityId": "t5purge_expired",
+      "note": "Scheduled 30-day account deletion purge completed",
+      "createdAt": "2026-12-12T23:30:56.193Z"
+    }
+  ]
+}
+--- PURGE LOGS ---
+[account-purge] Starting scheduled purge run (batchSize=25, cutoff=2026-12-12T23:33:57.813Z, startedAt=2026-12-12T23:33:57.813Z)
+[account-purge] Completed scheduled purge run: candidates=0, purged=0, skipped=0, failed=0, startedAt=2026-12-12T23:33:57.813Z, finishedAt=2026-12-12T23:33:57.836Z, durationMs=23
+--- HANDLER SUMMARY ---
+{
+  "success": true,
+  "batchSize": 25,
+  "candidatesCount": 0,
+  "purgedCount": 0,
+  "skippedCount": 0,
+  "failedCount": 0,
+  "totals": {
+    "deletedSessionsCount": 0,
+    "deletedTokensCount": 0,
+    "deletedOutboxCount": 0,
+    "deletedConversationsCount": 0,
+    "deletedMessagesCount": 0,
+    "deletedPetsCount": 0,
+    "anonymisedPetsCount": 0,
+    "anonymisedBookingsCount": 0
+  }
+}
+--- AFTER ---
+{
+  "label": "run-two:after",
+  "capturedAt": "2026-12-12T23:33:57.859Z",
+  "database": {
+    "host": "localhost",
+    "port": "5432",
+    "databaseName": "goodpets_task5_purge_test",
+    "schema": "public",
+    "display": "localhost:5432/goodpets_task5_purge_test?schema=public"
+  },
+  "users": [
+    {
+      "id": "t5purge_active",
+      "email": "task5-purge-evidence-active@example.test",
+      "customerId": "9104",
+      "name": "Task 5 Purge t5purge_active",
+      "phone": "+2348000000000",
+      "passwordHashSet": true,
+      "isActive": true,
+      "deletionRequestedAt": null,
+      "scheduledPurgeAt": null,
+      "anonymizedAt": null,
+      "sessionVersion": 1
+    },
+    {
+      "id": "t5purge_anonymised",
+      "email": "deleted-t5purge_anonymised@anonymized.invalid",
+      "customerId": null,
+      "name": null,
+      "phone": null,
+      "passwordHashSet": false,
+      "isActive": false,
+      "deletionRequestedAt": "2026-10-28T23:30:11.662Z",
+      "scheduledPurgeAt": "2026-11-27T23:30:11.662Z",
+      "anonymizedAt": "2026-12-07T23:30:11.662Z",
+      "sessionVersion": 3
+    },
+    {
+      "id": "t5purge_expired",
+      "email": "deleted-t5purge_expired@anonymized.invalid",
+      "customerId": null,
+      "name": null,
+      "phone": null,
+      "passwordHashSet": false,
+      "isActive": false,
+      "deletionRequestedAt": "2026-11-11T23:30:11.662Z",
+      "scheduledPurgeAt": "2026-12-11T23:30:11.662Z",
+      "anonymizedAt": "2026-12-12T23:30:56.149Z",
+      "sessionVersion": 3
+    },
+    {
+      "id": "t5purge_grace",
+      "email": "task5-purge-evidence-grace@example.test",
+      "customerId": "9102",
+      "name": "Task 5 Purge In Grace",
+      "phone": "+2348000000002",
+      "passwordHashSet": true,
+      "isActive": false,
+      "deletionRequestedAt": "2026-11-22T23:30:11.662Z",
+      "scheduledPurgeAt": "2026-12-22T23:30:11.662Z",
+      "anonymizedAt": null,
+      "sessionVersion": 2
+    },
+    {
+      "id": "t5purge_restored",
+      "email": "task5-purge-evidence-restored@example.test",
+      "customerId": "9103",
+      "name": "Task 5 Purge t5purge_restored",
+      "phone": "+2348000000000",
+      "passwordHashSet": true,
+      "isActive": true,
+      "deletionRequestedAt": null,
+      "scheduledPurgeAt": null,
+      "anonymizedAt": null,
+      "sessionVersion": 1
+    }
+  ],
+  "expiredAccount": {
+    "email": "deleted-t5purge_expired@anonymized.invalid",
+    "anonymizedAt": "2026-12-12T23:30:56.149Z",
+    "counts": {
+      "sessions": 0,
+      "authTokens": 0,
+      "emailOutbox": 0,
+      "conversations": 0,
+      "messages": 0,
+      "pets": 1,
+      "bookings": 1,
+      "payments": 1,
+      "auditEvents": 2
+    }
+  },
+  "expiredPets": [
+    {
+      "id": "t5purge_pet_booked",
+      "name": "Anonymised Pet",
+      "breed": null,
+      "careNotes": null,
+      "archivedAt": "2026-12-12T23:30:56.149Z"
+    }
+  ],
+  "expiredBookings": [
+    {
+      "id": "t5purge_booking",
+      "reference": "T5PURGE-BOOKING-1",
+      "status": "CONFIRMED",
+      "petNameSnapshot": "Anonymised Pet",
+      "totalKobo": 2500000
+    }
+  ],
+  "expiredPayments": [
+    {
+      "id": "t5purge_payment",
+      "reference": "T5PURGE-PAYMENT-1",
+      "status": "SUCCEEDED",
+      "amountKobo": 2500000
+    }
+  ],
+  "auditEvents": [
+    {
+      "id": "t5purge_audit_baseline",
+      "action": "TASK5_PURGE_FIXTURE_BASELINE",
+      "entityId": "t5purge_expired",
+      "note": "TASK5_PURGE_FIXTURE: synthetic baseline audit",
+      "createdAt": "2026-12-12T23:30:11.779Z"
+    },
+    {
+      "id": "cmxl1t54w0001tpv05vzypf3q",
+      "action": "ACCOUNT_PURGED",
+      "entityId": "t5purge_expired",
+      "note": "Scheduled 30-day account deletion purge completed",
+      "createdAt": "2026-12-12T23:30:56.193Z"
+    }
+  ]
+}
+PS C:\Users\hp\Desktop\GoodPets> 

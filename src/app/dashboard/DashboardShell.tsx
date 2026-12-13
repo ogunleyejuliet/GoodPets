@@ -143,6 +143,7 @@ export default function DashboardShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [accountDeletionLocked, setAccountDeletionLocked] = useState(false);
   const checkingSessionRef = useRef(false);
   const accountDeletionLockedRef = useRef(false);
 
@@ -176,6 +177,7 @@ export default function DashboardShell({
 
     const handleAccountDeletionRequested = () => {
       accountDeletionLockedRef.current = true;
+      setAccountDeletionLocked(true);
       try {
         sessionStorage.removeItem(AUTH_STORAGE_KEY);
       } catch {
@@ -188,6 +190,15 @@ export default function DashboardShell({
       window.removeEventListener(ACCOUNT_DELETION_LOCK_EVENT, handleAccountDeletionRequested);
     };
   }, []);
+
+  // React to the lock state through reactive state (not the ref) so every dashboard
+  // subroute is redirected once deletion has been requested.
+  useEffect(() => {
+    if (!accountDeletionLocked) return;
+    if (pathname.startsWith('/dashboard')) {
+      router.replace('/account-deletion-confirmation');
+    }
+  }, [accountDeletionLocked, pathname, router]);
 
   // Cross-tab session check via /api/dashboard/overview when window regains focus or becomes visible
   const syncDashboardSession = useCallback(async () => {
