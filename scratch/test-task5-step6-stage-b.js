@@ -1151,8 +1151,9 @@ async function run() {
       '@/inngest/functions/send-account-deletion-email': { sendAccountDeletionConfirmationFunction: { id: 'send-account-deletion-confirmation' } },
       '@/inngest/functions/purge-deleted-accounts': { purgeDeletedAccountsFunction: { id: 'purge-deleted-accounts' } },
       '@/inngest/functions/recover-stranded-outbox': { recoverStrandedOutboxFunction: { id: 'recover-stranded-outbox' } },
+      '@/inngest/functions/retention-cleanup': { retentionCleanupFunction: { id: 'retention-cleanup' } },
     });
-    assert.strictEqual(registeredFns.length, 6);
+    assert.strictEqual(registeredFns.length, 7);
     assert.ok(registeredFns.some((f) => f.id === 'send-account-deletion-confirmation'));
     assert.ok(registeredFns.some((f) => f.id === 'purge-deleted-accounts'));
   });

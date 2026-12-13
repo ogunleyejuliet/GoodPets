@@ -6,6 +6,7 @@ import { sendPasswordResetEmailFunction } from '@/inngest/functions/send-passwor
 import { sendAccountDeletionConfirmationFunction } from '@/inngest/functions/send-account-deletion-email';
 import { purgeDeletedAccountsFunction } from '@/inngest/functions/purge-deleted-accounts';
 import { recoverStrandedOutboxFunction } from '@/inngest/functions/recover-stranded-outbox';
+import { retentionCleanupFunction } from '@/inngest/functions/retention-cleanup';
 
 /**
  * Inngest API Route Handler
@@ -24,5 +25,6 @@ export const { GET, POST, PUT } = serve({
     sendAccountDeletionConfirmationFunction,
     purgeDeletedAccountsFunction,
     recoverStrandedOutboxFunction,
+    retentionCleanupFunction,
   ],
 });

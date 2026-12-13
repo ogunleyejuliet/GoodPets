@@ -7,6 +7,10 @@ import {
   PaystackVerifyData,
 } from '@/lib/paystack';
 import { releaseExpiredHolds } from '@/lib/capacity';
+import {
+  normalisePaymentGatewayResponse,
+  toMinimalPaymentVerification,
+} from '@/lib/payment-data';
 
 /**
  * Good Pets - Payments Domain Service
@@ -175,6 +179,7 @@ export async function initializeBookingPayment(
         data: {
           status: 'ABANDONED',
           gatewayResponse: 'Abandoned for new payment attempt',
+          accessCode: null,
         },
       });
     }
@@ -209,7 +214,6 @@ export async function initializeBookingPayment(
       currency: 'NGN',
       status: 'INITIATED',
       channel,
-      accessCode: paystackData.access_code,
       initiatedAt: new Date(),
     },
   });
@@ -284,8 +288,11 @@ export async function confirmBookingPayment(
       where: { id: payment.id },
       data: {
         status: verifiedData.status === 'abandoned' ? 'ABANDONED' : 'FAILED',
-        gatewayResponse: verifiedData.gateway_response || 'Payment not successful',
-        verifySummary: verifiedData as any,
+        gatewayResponse:
+          normalisePaymentGatewayResponse(verifiedData.status) ||
+          'Payment not successful',
+        verifySummary: toMinimalPaymentVerification(verifiedData) as any,
+        accessCode: null,
       },
     });
 
@@ -347,8 +354,11 @@ export async function confirmBookingPayment(
           verifiedAt: new Date(),
           channel: verifiedData.channel,
           paystackTransactionId: String(verifiedData.id),
-          gatewayResponse: verifiedData.gateway_response,
-          verifySummary: verifiedData as any,
+          gatewayResponse:
+            normalisePaymentGatewayResponse(verifiedData.status) ||
+            verifiedData.gateway_response,
+          verifySummary: toMinimalPaymentVerification(verifiedData) as any,
+          accessCode: null,
         },
       });
     };

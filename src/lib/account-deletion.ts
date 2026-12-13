@@ -1,5 +1,5 @@
 import { verify } from '@node-rs/argon2';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import type { Transporter } from 'nodemailer';
 import prisma from '@/lib/prisma';
 import { isUserAccountLocked, revokeAllUserSessions } from '@/lib/auth';
@@ -14,13 +14,22 @@ import {
   ACCOUNT_DELETION_CONFIRMATION_EVENT,
   processAccountDeletionEmailLog,
 } from '@/inngest/functions/send-account-deletion-email';
+import {
+  ANONYMISED_PERSON_NAME,
+  ANONYMISED_PET_NAME,
+  ANONYMISED_PHONE,
+  ANONYMISED_SUPPORT_MESSAGE,
+  anonymisedEmailFor,
+} from '@/lib/privacy-redaction';
+import { CLOSED_BOOKING_STATUSES, isActiveBooking } from '@/lib/retention';
+
+export { ANONYMISED_PET_NAME };
 
 export const ACCOUNT_DELETION_GRACE_DAYS = 30;
 export const ACCOUNT_DELETION_GRACE_MS =
   ACCOUNT_DELETION_GRACE_DAYS * 24 * 60 * 60 * 1000;
 export const DEFAULT_PURGE_BATCH_SIZE = 25;
 export const MAX_PURGE_BATCH_SIZE = 100;
-export const ANONYMISED_PET_NAME = 'Anonymised Pet';
 
 export class AccountDeletionError extends Error {
   public readonly statusCode: number;
@@ -787,6 +796,11 @@ export interface PurgeSingleAccountResult {
   deletedPetsCount: number;
   anonymisedPetsCount: number;
   anonymisedBookingsCount: number;
+  anonymisedPickupAuthorizationsCount: number;
+  scrubbedSupportRequestsCount: number;
+  scrubbedEmailLogsCount: number;
+  redactedHandoverNotesCount: number;
+  minimisedPaymentsCount: number;
 }
 
 export interface PurgeDeletedAccountsResult {
@@ -808,6 +822,11 @@ export interface PurgeDeletedAccountsResult {
     deletedPetsCount: number;
     anonymisedPetsCount: number;
     anonymisedBookingsCount: number;
+    anonymisedPickupAuthorizationsCount: number;
+    scrubbedSupportRequestsCount: number;
+    scrubbedEmailLogsCount: number;
+    redactedHandoverNotesCount: number;
+    minimisedPaymentsCount: number;
   };
 }
 
@@ -835,11 +854,11 @@ function getSafePurgeErrorCode(err: unknown): string {
  * Retention & anonymisation rules implemented (approved):
  * - Anonymises User identity (`email`, `name`, `phone`, `customerId`, `passwordHash`, `emailVerified`).
  * - Deletes ephemeral records (`Session`, `AuthToken`, `EmailOutbox`, `Message`, `Conversation`).
- * - Deletes `Pet` rows without bookings; anonymises `Pet` rows linked to bookings (`name`, `breed`, `careNotes`).
- * - Anonymises `Booking.petNameSnapshot`.
+ * - Deletes `Pet` rows without bookings; anonymises booked pets once no active or future booking remains.
+ * - Anonymises completed-service `Booking.petNameSnapshot`; active/future booking snapshots are deferred.
  * - Preserves `Booking` financial/service/status records, `BookingUnit`, `Payment`, and `HandoverEvent`.
- * - Intentionally leaves `PickupAuthorization`, `SupportRequest`, and `EmailLog` untouched pending
- *   an explicit retention ruling (see Stage C report).
+ * - Redacts completed-service `PickupAuthorization`, `SupportRequest`, `EmailLog`, handover-note and
+ *   booking-snapshot PII while preserving active services and essential operational/financial history.
  */
 export async function purgeDeletedAccount(
   userId: string,
@@ -855,6 +874,7 @@ export async function purgeDeletedAccount(
 
     const user = await queryUserById(tx, userId, {
       id: true,
+      email: true,
       role: true,
       isActive: true,
       deletionRequestedAt: true,
@@ -872,6 +892,11 @@ export async function purgeDeletedAccount(
       deletedPetsCount: 0,
       anonymisedPetsCount: 0,
       anonymisedBookingsCount: 0,
+      anonymisedPickupAuthorizationsCount: 0,
+      scrubbedSupportRequestsCount: 0,
+      scrubbedEmailLogsCount: 0,
+      redactedHandoverNotesCount: 0,
+      minimisedPaymentsCount: 0,
     };
 
     if (!user) {
@@ -895,7 +920,8 @@ export async function purgeDeletedAccount(
     }
 
     // Atomic conditional claim so concurrent workers cannot both purge the same account
-    const anonymizedEmail = `deleted-${user.id}@anonymized.invalid`;
+    const originalEmail = user.email;
+    const anonymizedEmail = anonymisedEmailFor(user.id);
     const claimResult = await tx.user.updateMany({
       where: {
         id: user.id,
@@ -948,7 +974,7 @@ export async function purgeDeletedAccount(
         ? await tx.conversation.deleteMany({ where: { userId: user.id } })
         : { count: 0 };
 
-    // Apply approved Pet rules: delete unbooked pets, anonymise booked pets
+    // Apply approved Pet rules: delete unbooked pets, anonymise booked pets without active services
     const userPets =
       typeof (tx as any)?.pet?.findMany === 'function'
         ? await tx.pet.findMany({
@@ -957,16 +983,19 @@ export async function purgeDeletedAccount(
           })
         : [];
 
-    const petIds = userPets.map((p) => p.id);
+    const userBookings = await tx.booking.findMany({
+      where: { customerId: user.id },
+      select: { id: true, petId: true, status: true, endDate: true },
+    });
+
     const petsWithBookingsSet = new Set<string>();
-    if (petIds.length > 0 && typeof (tx as any)?.booking?.findMany === 'function') {
-      const bookedPets = await tx.booking.findMany({
-        where: { petId: { in: petIds } },
-        select: { petId: true },
-      });
-      for (const b of bookedPets) {
-        if (b.petId) {
-          petsWithBookingsSet.add(b.petId);
+    const petsWithActiveBookingsSet = new Set<string>();
+
+    for (const booking of userBookings) {
+      if (booking.petId) {
+        petsWithBookingsSet.add(booking.petId);
+        if (isActiveBooking(booking, purgeTime)) {
+          petsWithActiveBookingsSet.add(booking.petId);
         }
       }
     }
@@ -974,7 +1003,9 @@ export async function purgeDeletedAccount(
     const unbookedPetIds = userPets
       .filter((p) => !petsWithBookingsSet.has(p.id))
       .map((p) => p.id);
-    const bookedPets = userPets.filter((p) => petsWithBookingsSet.has(p.id));
+    const completedBookedPets = userPets.filter(
+      (p) => petsWithBookingsSet.has(p.id) && !petsWithActiveBookingsSet.has(p.id)
+    );
 
     let deletedPetsCount = 0;
     if (unbookedPetIds.length > 0) {
@@ -985,9 +1016,13 @@ export async function purgeDeletedAccount(
     }
 
     let anonymisedPetsCount = 0;
-    if (bookedPets.length > 0) {
-      const unarchivedBookedIds = bookedPets.filter((p) => p.archivedAt == null).map((p) => p.id);
-      const alreadyArchivedBookedIds = bookedPets.filter((p) => p.archivedAt != null).map((p) => p.id);
+    if (completedBookedPets.length > 0) {
+      const unarchivedBookedIds = completedBookedPets
+        .filter((p) => p.archivedAt == null)
+        .map((p) => p.id);
+      const alreadyArchivedBookedIds = completedBookedPets
+        .filter((p) => p.archivedAt != null)
+        .map((p) => p.id);
 
       if (unarchivedBookedIds.length > 0) {
         const resUnarchived = await tx.pet.updateMany({
@@ -1015,14 +1050,108 @@ export async function purgeDeletedAccount(
       }
     }
 
+    const anonymisedPickupAuthorizations =
+      typeof (tx as any)?.pickupAuthorization?.updateMany === 'function'
+        ? await tx.pickupAuthorization.updateMany({
+            where: {
+              booking: {
+                customerId: user.id,
+                status: { in: [...CLOSED_BOOKING_STATUSES] },
+                endDate: { lt: purgeTime },
+              },
+            },
+            data: {
+              fullName: ANONYMISED_PERSON_NAME,
+              phone: ANONYMISED_PHONE,
+              verificationNote: null,
+              revocationNote: null,
+            },
+          })
+        : { count: 0 };
+
+    const supportWhere = {
+      OR: [{ userId: user.id }, { email: originalEmail }],
+    };
+
+    const scrubbedResolvedSupport =
+      typeof (tx as any)?.supportRequest?.updateMany === 'function'
+        ? await tx.supportRequest.updateMany({
+            where: { AND: [supportWhere, { status: 'RESOLVED' }] },
+            data: {
+              email: anonymizedEmail,
+              name: ANONYMISED_PERSON_NAME,
+              message: ANONYMISED_SUPPORT_MESSAGE,
+            },
+          })
+        : { count: 0 };
+
+    const scrubbedOpenSupport =
+      typeof (tx as any)?.supportRequest?.updateMany === 'function'
+        ? await tx.supportRequest.updateMany({
+            where: { AND: [supportWhere, { status: 'OPEN' }] },
+            data: { message: ANONYMISED_SUPPORT_MESSAGE },
+          })
+        : { count: 0 };
+
+    const scrubbedEmailLogs =
+      typeof (tx as any)?.emailLog?.updateMany === 'function'
+        ? await tx.emailLog.updateMany({
+            where: {
+              AND: [
+                { OR: [{ userId: user.id }, { toEmail: originalEmail }] },
+                {
+                  OR: [
+                    { template: { not: 'ACCOUNT_DELETION_CONFIRMATION' } },
+                    { status: 'SENT' },
+                    { attempts: { gte: 4 } },
+                  ],
+                },
+              ],
+            },
+            data: {
+              toEmail: anonymizedEmail,
+              lastError: null,
+              providerMessageId: null,
+            },
+          })
+        : { count: 0 };
+
+    const redactedHandoverNotes =
+      typeof (tx as any)?.handoverEvent?.updateMany === 'function'
+        ? await tx.handoverEvent.updateMany({
+            where: {
+              note: { not: null },
+              booking: {
+                customerId: user.id,
+                status: { in: [...CLOSED_BOOKING_STATUSES] },
+                endDate: { lt: purgeTime },
+              },
+            },
+            data: { note: null },
+          })
+        : { count: 0 };
+
+    const minimisedPayments =
+      typeof (tx as any)?.payment?.updateMany === 'function'
+        ? await tx.payment.updateMany({
+            where: { booking: { customerId: user.id } },
+            data: {
+              accessCode: null,
+              verifySummary: Prisma.DbNull,
+              gatewayResponse: null,
+            },
+          })
+        : { count: 0 };
+
     // Apply approved Booking snapshot anonymisation while preserving financial & operational history
     const updatedBookings = await tx.booking.updateMany({
-      where: { customerId: user.id },
+      where: {
+        customerId: user.id,
+        status: { in: [...CLOSED_BOOKING_STATUSES] },
+        endDate: { lt: purgeTime },
+      },
       data: { petNameSnapshot: ANONYMISED_PET_NAME },
     });
-
-    // Note: PickupAuthorization, SupportRequest, and EmailLog are left untouched here
-    // because retention/scrubbing rules for those tables are unresolved (see Stage C report).
 
     // Record privacy-safe AuditEvent with zero PII
     await tx.auditEvent.create({
@@ -1048,6 +1177,12 @@ export async function purgeDeletedAccount(
           deletedPetsCount,
           anonymisedPetsCount,
           anonymisedBookingsCount: updatedBookings.count,
+          anonymisedPickupAuthorizationsCount: anonymisedPickupAuthorizations.count,
+          scrubbedSupportRequestsCount:
+            scrubbedResolvedSupport.count + scrubbedOpenSupport.count,
+          scrubbedEmailLogsCount: scrubbedEmailLogs.count,
+          redactedHandoverNotesCount: redactedHandoverNotes.count,
+          minimisedPaymentsCount: minimisedPayments.count,
         },
         note: 'Scheduled 30-day account deletion purge completed',
       },
@@ -1064,6 +1199,12 @@ export async function purgeDeletedAccount(
       deletedPetsCount,
       anonymisedPetsCount,
       anonymisedBookingsCount: updatedBookings.count,
+      anonymisedPickupAuthorizationsCount: anonymisedPickupAuthorizations.count,
+      scrubbedSupportRequestsCount:
+        scrubbedResolvedSupport.count + scrubbedOpenSupport.count,
+      scrubbedEmailLogsCount: scrubbedEmailLogs.count,
+      redactedHandoverNotesCount: redactedHandoverNotes.count,
+      minimisedPaymentsCount: minimisedPayments.count,
     };
   });
 }
@@ -1112,6 +1253,11 @@ export async function purgeDeletedAccounts(
     deletedPetsCount: 0,
     anonymisedPetsCount: 0,
     anonymisedBookingsCount: 0,
+    anonymisedPickupAuthorizationsCount: 0,
+    scrubbedSupportRequestsCount: 0,
+    scrubbedEmailLogsCount: 0,
+    redactedHandoverNotesCount: 0,
+    minimisedPaymentsCount: 0,
   };
 
   for (const candidate of candidates) {
@@ -1127,6 +1273,12 @@ export async function purgeDeletedAccounts(
         totals.deletedPetsCount += outcome.deletedPetsCount;
         totals.anonymisedPetsCount += outcome.anonymisedPetsCount;
         totals.anonymisedBookingsCount += outcome.anonymisedBookingsCount;
+        totals.anonymisedPickupAuthorizationsCount +=
+          outcome.anonymisedPickupAuthorizationsCount;
+        totals.scrubbedSupportRequestsCount += outcome.scrubbedSupportRequestsCount;
+        totals.scrubbedEmailLogsCount += outcome.scrubbedEmailLogsCount;
+        totals.redactedHandoverNotesCount += outcome.redactedHandoverNotesCount;
+        totals.minimisedPaymentsCount += outcome.minimisedPaymentsCount;
       } else {
         skippedUserIds.push(candidate.id);
       }

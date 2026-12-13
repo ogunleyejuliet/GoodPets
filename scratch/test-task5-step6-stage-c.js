@@ -5,7 +5,7 @@
  * 1. Customer deletion API (POST /api/profile/delete): auth, CSRF, rate-limit, protected fields, password/DELETE validation, cookie clearing, session revocation & sign-in blocking, pending hold release
  * 2. Manager deletion API (POST /api/manager/customers/[id]/delete): auth (401/403 to CUSTOMER/FRONT_DESK), protected fields, reason validation & sanitization, CUSTOMER-only enforcement (403 on staff/manager targets)
  * 3. Purge selector & bounded batches: active, grace-period, staff/manager, and already-anonymised accounts skipped; expired accounts processed oldest-first up to batchSize
- * 4. Purge data rules: identity anonymised, Session/AuthToken/EmailOutbox/Conversation/Message deleted, unbooked pets deleted, booked pets & Booking.petNameSnapshot anonymised, financial/operational records preserved, unapproved tables untouched, ACCOUNT_PURGED audit written
+ * 4. Purge data rules: identity anonymised, Session/AuthToken/EmailOutbox/Conversation/Message deleted, unbooked pets deleted, booked pets & Booking.petNameSnapshot anonymised, completed-service pickup/support/email/handover PII redacted, active services preserved, financial/operational records preserved, ACCOUNT_PURGED audit written
  * 5. Transaction rollback on per-account purge failure
  * 6. Concurrent purge execution (FOR UPDATE + atomic CAS) prevents double purge & duplicate audit events
  * 7. Idempotency on repeated purge executions
@@ -134,6 +134,33 @@ function matchesUserWhere(u, where = {}) {
   }
   if (where.scheduledPurgeAt?.lte) {
     if (!u.scheduledPurgeAt || new Date(u.scheduledPurgeAt).getTime() > new Date(where.scheduledPurgeAt.lte).getTime()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function matchesSimpleWhere(record, where = {}) {
+  if (!where || typeof where !== 'object') return true;
+  if (where.AND && !where.AND.every((clause) => matchesSimpleWhere(record, clause))) return false;
+  if (where.OR && !where.OR.some((clause) => matchesSimpleWhere(record, clause))) return false;
+  for (const [key, condition] of Object.entries(where)) {
+    if (key === 'AND' || key === 'OR') continue;
+    const value = record[key];
+    if (condition && typeof condition === 'object' && !Array.isArray(condition)) {
+      if ('in' in condition && !condition.in.includes(value)) return false;
+      if ('not' in condition) {
+        if (condition.not === null) {
+          if (value == null) return false;
+        } else if (value === condition.not) {
+          return false;
+        }
+      }
+      if ('gte' in condition && !(new Date(value).getTime() >= new Date(condition.gte).getTime())) return false;
+      if ('gt' in condition && !(new Date(value).getTime() > new Date(condition.gt).getTime())) return false;
+      if ('lte' in condition && !(new Date(value).getTime() <= new Date(condition.lte).getTime())) return false;
+      if ('lt' in condition && !(new Date(value).getTime() < new Date(condition.lt).getTime())) return false;
+    } else if (value !== condition) {
       return false;
     }
   }
@@ -370,7 +397,9 @@ function createStageCMockDb(seed = {}) {
         return [...bookings.values()]
           .filter((b) => {
             if (where.customerId && b.customerId !== where.customerId) return false;
-            if (where.status && b.status !== where.status) return false;
+            if (where.status && typeof where.status === 'string' && b.status !== where.status) return false;
+            if (where.status?.in && !where.status.in.includes(b.status)) return false;
+            if (where.endDate?.lt && !(new Date(b.endDate).getTime() < new Date(where.endDate.lt).getTime())) return false;
             if (where.petId?.in && !where.petId.in.includes(b.petId)) return false;
             return true;
           })
@@ -385,7 +414,9 @@ function createStageCMockDb(seed = {}) {
         for (const b of bookings.values()) {
           if (where.id?.in && !where.id.in.includes(b.id)) continue;
           if (where.customerId && b.customerId !== where.customerId) continue;
-          if (where.status && b.status !== where.status) continue;
+          if (where.status && typeof where.status === 'string' && b.status !== where.status) continue;
+          if (where.status?.in && !where.status.in.includes(b.status)) continue;
+          if (where.endDate?.lt && !(new Date(b.endDate).getTime() < new Date(where.endDate.lt).getTime())) continue;
           Object.assign(b, data);
           count++;
         }
@@ -407,6 +438,66 @@ function createStageCMockDb(seed = {}) {
     capacityUnit: {
       findUnique: async ({ where }) => (capacityUnits.get(where.id) ? { ...capacityUnits.get(where.id) } : null),
     },
+    pickupAuthorization: {
+      updateMany: async ({ where, data }) => {
+        let count = 0;
+        for (const rec of pickupAuthorizations.values()) {
+          const booking = bookings.get(rec.bookingId);
+          if (!booking) continue;
+          if (where.booking?.customerId && booking.customerId !== where.booking.customerId) continue;
+          if (where.booking?.status?.in && !where.booking.status.in.includes(booking.status)) continue;
+          if (where.booking?.endDate?.lt && !(new Date(booking.endDate).getTime() < new Date(where.booking.endDate.lt).getTime())) continue;
+          if (where.OR && !where.OR.some((clause) => matchesSimpleWhere(rec, clause))) continue;
+          Object.assign(rec, data);
+          count++;
+        }
+        return { count };
+      },
+    },
+    handoverEvent: {
+      updateMany: async ({ where, data }) => {
+        let count = 0;
+        for (const rec of handoverEvents.values()) {
+          const booking = bookings.get(rec.bookingId);
+          if (!booking) continue;
+          if (!matchesSimpleWhere(rec, { note: where.note })) continue;
+          if (where.booking?.customerId && booking.customerId !== where.booking.customerId) continue;
+          if (where.booking?.status?.in && !where.booking.status.in.includes(booking.status)) continue;
+          if (where.booking?.endDate?.lt && !(new Date(booking.endDate).getTime() < new Date(where.booking.endDate.lt).getTime())) continue;
+          Object.assign(rec, data);
+          count++;
+        }
+        return { count };
+      },
+    },
+    supportRequest: {
+      updateMany: async ({ where, data }) => {
+        let count = 0;
+        for (const rec of supportRequests.values()) {
+          if (!matchesSimpleWhere(rec, where)) continue;
+          Object.assign(rec, data);
+          count++;
+        }
+        return { count };
+      },
+    },
+    payment: {
+      updateMany: async ({ where, data }) => {
+        let count = 0;
+        for (const rec of payments.values()) {
+          const booking = bookings.get(rec.bookingId);
+          if (!booking) continue;
+          if (where.booking?.customerId && booking.customerId !== where.booking.customerId) continue;
+          const applied = { ...data };
+          if (applied.verifySummary && Object.keys(applied.verifySummary).length === 0) {
+            applied.verifySummary = null;
+          }
+          Object.assign(rec, applied);
+          count++;
+        }
+        return { count };
+      },
+    },
     auditEvent: {
       create: async ({ data }) => {
         if (hooks.shouldFailAuditCreate && hooks.shouldFailAuditCreate(data.entityId, data.action)) {
@@ -427,16 +518,16 @@ function createStageCMockDb(seed = {}) {
       },
       findUnique: async ({ where }) => (emailLogs.get(where.id) ? { ...emailLogs.get(where.id) } : null),
       updateMany: async ({ where, data }) => {
-        const rec = emailLogs.get(where.id);
-        if (!rec) return { count: 0 };
-        if (where.status?.in && !where.status.in.includes(rec.status)) return { count: 0 };
-        if (where.attempts !== undefined && rec.attempts !== where.attempts) return { count: 0 };
-        if ('lastError' in where && (rec.lastError ?? null) !== (where.lastError ?? null)) return { count: 0 };
-        if (data.attempts?.increment) rec.attempts += data.attempts.increment;
-        for (const [k, v] of Object.entries(data)) {
-          if (k !== 'attempts') rec[k] = v;
+        let count = 0;
+        for (const rec of emailLogs.values()) {
+          if (!matchesSimpleWhere(rec, where)) continue;
+          if (data.attempts?.increment) rec.attempts += data.attempts.increment;
+          for (const [k, v] of Object.entries(data)) {
+            if (k !== 'attempts') rec[k] = v;
+          }
+          count++;
         }
-        return { count: 1 };
+        return { count };
       },
     },
     $transaction: async (fn) => {
@@ -941,7 +1032,8 @@ async function run() {
           id: 'bk_exp1_conf',
           customerId: 'u_exp_1',
           petId: 'pet_booked',
-          status: 'CONFIRMED',
+          status: 'COMPLETED',
+          endDate: new Date('2025-01-01T00:00:00.000Z'),
           reference: 'GP-KEEP01',
           petNameSnapshot: 'Bella SecretName',
           petSpeciesSnapshot: 'DOG',
@@ -949,11 +1041,11 @@ async function run() {
           totalKobo: 2500000,
         },
       ],
-      payments: [{ id: 'pay_keep', bookingId: 'bk_exp1_conf', status: 'SUCCEEDED', amountKobo: 2500000 }],
-      handoverEvents: [{ id: 'ho_keep', bookingId: 'bk_exp1_conf', type: 'CHECK_OUT', collectorType: 'OWNER', idTypeChecked: 'NATIONAL_ID' }],
-      pickupAuthorizations: [{ id: 'pa_unapproved', bookingId: 'bk_exp1_conf', fullName: 'Uncle Segun', phone: '+2348055556666' }],
-      supportRequests: [{ id: 'sr_unapproved', userId: 'u_exp_1', email: 'tunde.expired@example.com', name: 'Tunde Expired', message: 'Help' }],
-      emailLogs: [{ id: 'el_unapproved', userId: 'u_exp_1', toEmail: 'tunde.expired@example.com', template: 'ACCOUNT_DELETION_CONFIRMATION' }],
+      payments: [{ id: 'pay_keep', bookingId: 'bk_exp1_conf', status: 'SUCCEEDED', amountKobo: 2500000, accessCode: 'ac_secret', gatewayResponse: 'Approved', verifySummary: { id: 1, status: 'success', customer: { email: 'tunde.expired@example.com' } } }],
+      handoverEvents: [{ id: 'ho_keep', bookingId: 'bk_exp1_conf', type: 'CHECK_OUT', collectorType: 'OWNER', idTypeChecked: 'NATIONAL_ID', note: 'Custody note' }],
+      pickupAuthorizations: [{ id: 'pa_unapproved', bookingId: 'bk_exp1_conf', fullName: 'Uncle Segun', phone: '+2348055556666', verificationNote: 'Saw ID' }],
+      supportRequests: [{ id: 'sr_unapproved', userId: 'u_exp_1', email: 'tunde.expired@example.com', name: 'Tunde Expired', message: 'Help', status: 'RESOLVED', resolvedAt: new Date('2025-01-02T00:00:00.000Z') }],
+      emailLogs: [{ id: 'el_unapproved', userId: 'u_exp_1', toEmail: 'tunde.expired@example.com', template: 'BOOKING_CONFIRMED', status: 'SENT', attempts: 1 }],
     });
 
     const { accountDelMod } = loadStageCStack(db);
@@ -999,15 +1091,19 @@ async function run() {
     // Booking snapshot anonymised; financial & handover custody records preserved
     const preservedBooking = db._state.bookings.get('bk_exp1_conf');
     assert.strictEqual(preservedBooking.petNameSnapshot, 'Anonymised Pet');
-    assert.strictEqual(preservedBooking.status, 'CONFIRMED');
+    assert.strictEqual(preservedBooking.status, 'COMPLETED');
     assert.strictEqual(preservedBooking.totalKobo, 2500000);
     assert.strictEqual(db._state.payments.get('pay_keep').status, 'SUCCEEDED');
+    assert.strictEqual(db._state.payments.get('pay_keep').accessCode, null);
+    assert.strictEqual(db._state.payments.get('pay_keep').verifySummary, null);
     assert.strictEqual(db._state.handoverEvents.get('ho_keep').idTypeChecked, 'NATIONAL_ID');
+    assert.strictEqual(db._state.handoverEvents.get('ho_keep').note, null);
 
-    // Unapproved retention tables untouched
-    assert.strictEqual(db._state.pickupAuthorizations.get('pa_unapproved').fullName, 'Uncle Segun');
-    assert.strictEqual(db._state.supportRequests.get('sr_unapproved').email, 'tunde.expired@example.com');
-    assert.strictEqual(db._state.emailLogs.get('el_unapproved').toEmail, 'tunde.expired@example.com');
+    assert.strictEqual(db._state.pickupAuthorizations.get('pa_unapproved').fullName, 'Anonymised Person');
+    assert.strictEqual(db._state.pickupAuthorizations.get('pa_unapproved').phone, '[redacted]');
+    assert.strictEqual(db._state.supportRequests.get('sr_unapproved').email, 'deleted-u_exp_1@anonymized.invalid');
+    assert.strictEqual(db._state.supportRequests.get('sr_unapproved').message, '[redacted on account deletion]');
+    assert.strictEqual(db._state.emailLogs.get('el_unapproved').toEmail, 'deleted-u_exp_1@anonymized.invalid');
 
     // Grace, active, and manager accounts untouched
     assert.strictEqual(db._state.users.get('u_grace').anonymizedAt, null);
@@ -1278,9 +1374,11 @@ async function run() {
       '@/inngest/functions/send-account-deletion-email': { sendAccountDeletionConfirmationFunction: { id: 'send-account-deletion-confirmation' } },
       '@/inngest/functions/purge-deleted-accounts': { purgeDeletedAccountsFunction: { id: 'purge-deleted-accounts' } },
       '@/inngest/functions/recover-stranded-outbox': { recoverStrandedOutboxFunction: { id: 'recover-stranded-outbox' } },
+      '@/inngest/functions/retention-cleanup': { retentionCleanupFunction: { id: 'retention-cleanup' } },
     });
-    assert.strictEqual(registeredFns.length, 6);
+    assert.strictEqual(registeredFns.length, 7);
     assert.ok(registeredFns.some((f) => f.id === 'purge-deleted-accounts'));
+    assert.ok(registeredFns.some((f) => f.id === 'retention-cleanup'));
   });
 
   console.log(`\n=== Stage C Test Summary: ${passed} passed, ${failed} failed ===`);

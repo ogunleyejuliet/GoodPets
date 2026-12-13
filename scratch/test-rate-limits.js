@@ -165,7 +165,7 @@ function createMockRateLimitDb() {
           return 0;
         }
         if (sql.includes('DELETE FROM "RateLimit"')) {
-          const cutoff = dbTimeMs - 24 * 3600 * 1000;
+          const cutoff = dbTimeMs - 48 * 3600 * 1000;
           let count = 0;
           for (const [k, v] of workingRows.entries()) {
             if (v.windowStart.getTime() < cutoff) {
@@ -630,8 +630,8 @@ async function runUnitTests() {
   });
 
   // 13. Cleanup Helper
-  await runCase('cleanupExpiredRateLimits deletes only windows older than 24 hours', async () => {
-    mockDb.advanceTimeMs(25 * 3600 * 1000);
+  await runCase('cleanupExpiredRateLimits deletes only windows older than 48 hours', async () => {
+    mockDb.advanceTimeMs(49 * 3600 * 1000);
     const deleted = await rl.cleanupExpiredRateLimits(mockDb);
     assert.ok(deleted >= 1);
     assert.strictEqual(mockDb.getRawRows().size, 0);

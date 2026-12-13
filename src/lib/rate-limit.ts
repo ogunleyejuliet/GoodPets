@@ -283,16 +283,18 @@ export async function decrementRateLimits(
 }
 
 /**
- * Deletes expired RateLimit entries whose windowStart is older than 24 hours.
+ * Deletes expired RateLimit entries whose windowStart is older than 48 hours.
  * Designed to be invoked by a scheduled Inngest background job (PRD FR-043, /api/inngest).
  * Do not rely on detached fire-and-forget execution inside API route handlers.
  */
+export const RATE_LIMIT_RETENTION_HOURS = 48;
+
 export async function cleanupExpiredRateLimits(
   db: typeof prisma = prisma
 ): Promise<number> {
   const deleted = await db.$executeRaw`
     DELETE FROM "RateLimit"
-    WHERE "windowStart" < (NOW() AT TIME ZONE 'UTC') - INTERVAL '24 hours';
+    WHERE "windowStart" < (NOW() AT TIME ZONE 'UTC') - INTERVAL '48 hours';
   `;
   return Number(deleted);
 }
