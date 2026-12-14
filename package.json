@@ -11,7 +11,8 @@
     "build:tokens": "node \"task 01 design system/tokens/convert-tokens.js\"",
     "test:tokens": "node \"task 01 design system/tokens/convert-tokens.js\" --validate",
     "start:task1": "node server.js",
-    "db:seed": "node prisma/seed.mjs"
+    "db:seed": "node prisma/seed.mjs",
+    "test:state": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/stores/customer-session.test.mts"
   },
   "prisma": {
     "seed": "node prisma/seed.mjs"
@@ -25,7 +26,8 @@
     "nodemailer": "^10.6.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "zustand": "5.1.0"
   },
   "devDependencies": {
     "@types/node": "^20.17.0",

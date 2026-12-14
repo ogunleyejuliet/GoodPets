@@ -793,12 +793,38 @@ async function runTests() {
   };
   const jsxFactory = (type, props, key) => ({ type, props: props || {}, key });
   const searchParamsObj = new URLSearchParams('mode=reset&returnUrl=%2Fbook');
+  const zustandMock = {
+    create: (initializer) => {
+      let state;
+      const listeners = new Set();
+      const setState = (partial, replace) => {
+        const next = typeof partial === 'function' ? partial(state) : partial;
+        const merged = replace ? next : Object.assign({}, state, next);
+        if (merged !== state) {
+          state = merged;
+          listeners.forEach((listener) => listener());
+        }
+      };
+      const getState = () => state;
+      const subscribe = (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      };
+      const api = { setState, getState, subscribe };
+      state = initializer(setState, getState, api);
+      const useStore = (selector = (value) => value) => selector(getState());
+      Object.assign(useStore, api);
+      return useStore;
+    },
+  };
 
   const authPageMod = loadTsModule('src/app/auth/page.tsx', {
     react: { ...reactRuntime, default: reactRuntime },
     'react/jsx-runtime': { Fragment: Symbol('Fragment'), jsx: jsxFactory, jsxs: jsxFactory },
+    zustand: zustandMock,
     'next/image': { default: (props) => ({ type: 'img', props }) },
     'next/link': { default: (props) => ({ type: 'a', props }) },
+    '@/app/ToastProvider': { useToast: () => ({ showToast: () => '' }) },
     'next/navigation': {
       useRouter: () => ({ push: () => {} }),
       usePathname: () => '/auth',

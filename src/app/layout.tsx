@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
 import ToastProvider from './ToastProvider';
+import CustomerSessionHydrator from '@/components/CustomerSessionHydrator';
 
 const nunito = localFont({
   src: '../../public/fonts/Nunito-VariableFont_wght.ttf',
@@ -33,7 +34,10 @@ export default function RootLayout({
   return (
     <html lang="en" data-theme="light" className={nunito.variable}>
       <body>
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          <CustomerSessionHydrator />
+          {children}
+        </ToastProvider>
       </body>
     </html>
   );

@@ -9,6 +9,7 @@ import {
   getAccountDeletionRequestErrorMessage,
   validateAccountDeletionForm,
 } from '@/lib/account-deletion-ui';
+import { useCustomerSession } from '@/stores/customer-session';
 
 type DeletionStage = 'idle' | 'info' | 'confirm' | 'success';
 
@@ -60,6 +61,7 @@ export function AccountDeletionInfoContent() {
 
 export default function AccountDeletionSection() {
   const router = useRouter();
+  const clearSession = useCustomerSession((state) => state.clearSession);
   const [stage, setStage] = useState<DeletionStage>('idle');
   const [currentPassword, setCurrentPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -245,6 +247,7 @@ export default function AccountDeletionSection() {
         setAcknowledged(false);
         setErrors({});
         setStage('success');
+        clearSession();
         announceAccountDeletionRequested();
 
         // Navigate to the standalone confirmation page using replace navigation

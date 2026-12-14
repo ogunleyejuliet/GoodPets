@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/app/ToastProvider';
+import { useCustomerSession } from '@/stores/customer-session';
 import {
   normalizeNigerianPhone,
   profileNameSchema,
@@ -22,6 +23,8 @@ interface ProfileRecord {
 export default function ProfileForm({ returnUrl }: { returnUrl: string | null }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const updateProfile = useCustomerSession((state) => state.updateProfile);
+  const clearSession = useCustomerSession((state) => state.clearSession);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [profile, setProfile] = useState<ProfileRecord | null>(null);
@@ -39,6 +42,7 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
       const res = await fetch('/api/profile', { cache: 'no-store' });
       const data = await res.json().catch(() => null);
       if (res.status === 401) {
+        clearSession();
         router.push('/auth?mode=login&returnUrl=%2Fdashboard%2Fprofile');
         return;
       }
@@ -49,12 +53,13 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
       setProfile(data.profile);
       setName(data.profile.name ?? '');
       setPhone(data.profile.phone ?? '');
+      updateProfile({ name: data.profile.name, phone: data.profile.phone });
     } catch {
       setLoadError('Network error while loading your profile. Please try again.');
     } finally {
       setLoading(false);
     }
-  }, [router]);
+  }, [clearSession, router, updateProfile]);
 
   useEffect(() => {
     void loadProfile();
@@ -98,6 +103,7 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
 
       const data = await res.json().catch(() => null);
       if (res.status === 401) {
+        clearSession();
         router.push('/auth?mode=login&returnUrl=%2Fdashboard%2Fprofile');
         return;
       }
@@ -112,6 +118,7 @@ export default function ProfileForm({ returnUrl }: { returnUrl: string | null })
       setProfile(data.profile);
       setName(data.profile.name ?? '');
       setPhone(data.profile.phone ?? '');
+      updateProfile({ name: data.profile.name, phone: data.profile.phone });
       setFieldErrors({});
       showToast(
         data.profile.phone

@@ -179,9 +179,49 @@ function createBookPageHarness(fetchImpl, initialSessionStorage = {}) {
     jsxs: jsxFactory,
   };
 
+  const createZustandMock = () => ({
+    create: (initializer) => {
+      let state;
+      const listeners = new Set();
+      const setState = (partial, replace) => {
+        const next = typeof partial === 'function' ? partial(state) : partial;
+        const merged = replace ? next : Object.assign({}, state, next);
+        if (!Object.is(merged, state)) {
+          state = merged;
+          listeners.forEach((listener) => listener());
+        }
+      };
+      const getState = () => state;
+      const subscribe = (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      };
+      const api = { setState, getState, subscribe };
+      state = initializer(setState, getState, api);
+      const useStore = (selector = (value) => value) => {
+        const [, forceRender] = reactRuntime.useState(0);
+        reactRuntime.useEffect(
+          () => subscribe(() => forceRender((value) => value + 1)),
+          []
+        );
+        return selector(getState());
+      };
+      Object.assign(useStore, api);
+      return useStore;
+    },
+  });
+  const toastMessages = [];
+  const toastApi = {
+    showToast: (message) => {
+      toastMessages.push(String(message));
+    },
+  };
+
   const mocks = {
     react: { ...reactRuntime, default: reactRuntime },
     'react/jsx-runtime': jsxRuntime,
+    zustand: createZustandMock(),
+    '@/app/ToastProvider': { useToast: () => toastApi },
     'next/image': { default: (props) => ({ type: 'img', props }) },
     'next/link': { default: (props) => ({ type: 'a', props }) },
   };
@@ -226,8 +266,12 @@ function createBookPageHarness(fetchImpl, initialSessionStorage = {}) {
         currentTree,
         (el) => el.type === 'button' && extractText(el).includes(needle)
       ),
-    findStatusBanner: () =>
-      findElements(currentTree, (el) => el.props && el.props.role === 'status')[0] || null,
+    findStatusBanner: () => {
+      const message = toastMessages[toastMessages.length - 1];
+      return message
+        ? { type: 'div', props: { role: 'status', children: message } }
+        : null;
+    },
     dispatchWindowEvent: (type) => {
       for (const fn of windowListeners.get(type) || []) fn();
     },

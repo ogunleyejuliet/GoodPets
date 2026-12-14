@@ -6,8 +6,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useToast } from '@/app/ToastProvider';
 import { ACCOUNT_DELETION_LOCK_EVENT } from '@/lib/account-deletion-ui';
-
-const AUTH_STORAGE_KEY = 'goodpets_customer_session';
+import { useCustomerSession } from '@/stores/customer-session';
 
 export interface DashboardCustomerHeader {
   id: string;
@@ -32,6 +31,7 @@ const PLANNED_SECTIONS: FutureNavItem[] = [
  */
 export function StaffRestrictionView({ role }: { role: string }) {
   const router = useRouter();
+  const clearSession = useCustomerSession((state) => state.clearSession);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
 
@@ -48,9 +48,7 @@ export function StaffRestrictionView({ role }: { role: string }) {
         );
         return;
       }
-      if (typeof window !== 'undefined') {
-        sessionStorage.removeItem(AUTH_STORAGE_KEY);
-      }
+      clearSession();
       router.push('/auth?mode=login&returnUrl=%2Fdashboard');
       router.refresh();
     } catch {
@@ -140,6 +138,8 @@ export default function DashboardShell({
   const pathname = usePathname();
   const router = useRouter();
   const { showToast } = useToast();
+  const setAuthenticated = useCustomerSession((state) => state.setAuthenticated);
+  const clearSession = useCustomerSession((state) => state.clearSession);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
@@ -152,25 +152,16 @@ export default function DashboardShell({
   const isPetsActive = pathname.startsWith('/dashboard/pets');
   const isBookingsActive = pathname.startsWith('/dashboard/bookings');
 
-  // Keep local session mirror aligned for existing UI flows without trusting it as auth
+  // Keep the shared customer-session projection aligned with the server-validated layout data.
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        sessionStorage.setItem(
-          AUTH_STORAGE_KEY,
-          JSON.stringify({
-            id: customer.id,
-            customerId: customer.customerId,
-            name: customer.name || customer.email.split('@')[0],
-            email: customer.email,
-            role: 'CUSTOMER',
-          })
-        );
-      } catch {
-        // Ignore storage errors in restricted browser contexts
-      }
-    }
-  }, [customer.id, customer.customerId, customer.name, customer.email]);
+    setAuthenticated({
+      id: customer.id,
+      customerId: customer.customerId,
+      name: customer.name || customer.email.split('@')[0],
+      email: customer.email,
+      role: 'CUSTOMER',
+    });
+  }, [customer.id, customer.customerId, customer.name, customer.email, setAuthenticated]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -178,18 +169,14 @@ export default function DashboardShell({
     const handleAccountDeletionRequested = () => {
       accountDeletionLockedRef.current = true;
       setAccountDeletionLocked(true);
-      try {
-        sessionStorage.removeItem(AUTH_STORAGE_KEY);
-      } catch {
-        // Ignore storage errors in restricted browser contexts
-      }
+      clearSession();
     };
 
     window.addEventListener(ACCOUNT_DELETION_LOCK_EVENT, handleAccountDeletionRequested);
     return () => {
       window.removeEventListener(ACCOUNT_DELETION_LOCK_EVENT, handleAccountDeletionRequested);
     };
-  }, []);
+  }, [clearSession]);
 
   // React to the lock state through reactive state (not the ref) so every dashboard
   // subroute is redirected once deletion has been requested.
@@ -208,9 +195,7 @@ export default function DashboardShell({
       const res = await fetch('/api/dashboard/overview', { cache: 'no-store' });
       if (accountDeletionLockedRef.current) return;
       if (res.status === 401) {
-        if (typeof window !== 'undefined') {
-          sessionStorage.removeItem(AUTH_STORAGE_KEY);
-        }
+        clearSession();
         router.replace('/auth?mode=login&returnUrl=%2Fdashboard');
         return;
       }
@@ -233,7 +218,7 @@ export default function DashboardShell({
     } finally {
       checkingSessionRef.current = false;
     }
-  }, [customer.id, router, showToast]);
+  }, [clearSession, customer.id, router, showToast]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -269,9 +254,7 @@ export default function DashboardShell({
         return;
       }
 
-      if (typeof window !== 'undefined') {
-        sessionStorage.removeItem(AUTH_STORAGE_KEY);
-      }
+      clearSession();
 
       router.push('/auth?mode=login');
       router.refresh();

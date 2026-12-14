@@ -3,13 +3,12 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useCustomerSession } from '@/stores/customer-session';
 import {
   validateCustomerId,
   validateEmail,
   validateRequired,
 } from '@/lib/auth-validation';
-
-const AUTH_STORAGE_KEY = 'goodpets_customer_session';
 
 interface RestoreUser {
   id: string;
@@ -91,6 +90,7 @@ function errorMessageForResponse(
 
 export default function RestoreAccountPage() {
   const router = useRouter();
+  const setAuthenticated = useCustomerSession((state) => state.setAuthenticated);
   const [email, setEmail] = useState('');
   const [customerId, setCustomerId] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
@@ -161,20 +161,13 @@ export default function RestoreAccountPage() {
       const signedIn = responseData.signedIn === true;
 
       if (signedIn && user) {
-        try {
-          sessionStorage.setItem(
-            AUTH_STORAGE_KEY,
-            JSON.stringify({
-              id: user.id,
-              customerId: user.customerId,
-              name: user.name || user.email.split('@')[0],
-              email: user.email,
-              role: user.role,
-            })
-          );
-        } catch {
-          // The server session remains valid even if local UI caching is unavailable.
-        }
+        setAuthenticated({
+          id: user.id,
+          customerId: user.customerId,
+          name: user.name || user.email.split('@')[0],
+          email: user.email,
+          role: user.role,
+        });
       }
 
       setCurrentPassword('');

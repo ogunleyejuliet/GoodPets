@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useToast } from '@/app/ToastProvider';
+import { useCustomerSession } from '@/stores/customer-session';
 import {
   validateRequired,
   validateFullName,
@@ -18,16 +19,6 @@ import {
 } from '@/lib/auth-validation';
 
 export type AuthMode = 'login' | 'signup' | 'reset';
-
-interface UserProfile {
-  id: string;
-  customerId?: string | null;
-  name: string;
-  email: string;
-  role: string;
-}
-
-const AUTH_STORAGE_KEY = 'goodpets_customer_session';
 
 function CautionIcon({ className = 'w-4 h-4 text-error shrink-0' }: { className?: string }) {
   return (
@@ -81,6 +72,8 @@ function EyeOffIcon({ className = 'w-5 h-5 text-on-surface-variant' }: { classNa
 
 function AuthContent() {
   const { showToast } = useToast();
+  const setAuthenticated = useCustomerSession((state) => state.setAuthenticated);
+  const clearSession = useCustomerSession((state) => state.clearSession);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -250,17 +243,14 @@ function AuthContent() {
       }
 
       setLoginLoading(false);
-      const loggedUser: UserProfile = {
+      setAuthenticated({
         id: data.user.id,
         customerId: data.user.customerId,
         name: data.user.name || loginEmail.trim().split('@')[0],
         email: data.user.email,
+        phone: data.user.phone ?? null,
         role: data.user.role,
-      };
-
-      if (typeof window !== 'undefined') {
-        sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
-      }
+      });
 
       showToast('Signed in successfully! Redirecting...');
       setTimeout(() => {
@@ -600,9 +590,7 @@ function AuthContent() {
         return;
       }
 
-      if (typeof window !== 'undefined') {
-        sessionStorage.removeItem(AUTH_STORAGE_KEY);
-      }
+      clearSession();
 
       setResetNewPassword('');
       setResetConfirmPassword('');

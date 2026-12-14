@@ -657,12 +657,13 @@ async function run() {
     assert.strictEqual(authValidation.getSafeReturnUrl('https://evil.com', '/dashboard'), '/dashboard');
   });
 
-  test('6.2 Sign-out only clears sessionStorage and redirects after confirmed POST /api/auth/signout', () => {
+  test('6.2 Sign-out only clears the shared session projection and redirects after confirmed POST /api/auth/signout', () => {
     const shellSrc = fs.readFileSync(path.resolve(__dirname, '../src/app/dashboard/DashboardShell.tsx'), 'utf8');
     const signOutBlock = shellSrc.slice(shellSrc.indexOf('const handleSignOut'));
     assert.ok(signOutBlock.includes("fetch('/api/auth/signout', { method: 'POST' })"));
     assert.ok(signOutBlock.includes('if (!res.ok || !data?.success)'));
-    assert.ok(signOutBlock.indexOf('setSignOutError') < signOutBlock.indexOf('sessionStorage.removeItem(AUTH_STORAGE_KEY)'));
+    assert.ok(signOutBlock.indexOf('setSignOutError') < signOutBlock.indexOf('clearSession()'));
+    assert.ok(!shellSrc.includes('sessionStorage'));
     // Unimplemented nav entries must not be Next Links to 404 routes
     assert.ok(!shellSrc.includes('href="/dashboard/support"'));
     assert.ok(!shellSrc.includes('href="/dashboard/security"'));
