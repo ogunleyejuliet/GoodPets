@@ -12,7 +12,8 @@
     "test:tokens": "node \"task 01 design system/tokens/convert-tokens.js\" --validate",
     "start:task1": "node server.js",
     "db:seed": "node prisma/seed.mjs",
-    "test:state": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/stores/customer-session.test.mts"
+    "test:state": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/stores/customer-session.test.mts",
+    "test:signin": "node --experimental-test-module-mocks --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/app/api/auth/signin/signin-security.test.mts"
   },
   "prisma": {
     "seed": "node prisma/seed.mjs"

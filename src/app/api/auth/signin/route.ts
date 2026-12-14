@@ -122,6 +122,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (user.role !== 'CUSTOMER') {
+      await verify(VALID_DUMMY_ARGON2_HASH, normalizedPassword).catch(() => false);
+      console.warn(
+        `[${timestamp}] POST /api/auth/signin - Status: 401 - Non-customer account rejected from customer sign-in`
+      );
+      return NextResponse.json(
+        { success: false, error: 'Invalid Customer ID or password.' },
+        { status: 401 }
+      );
+    }
+
     // 3. For customers, require a valid 4-digit Customer ID matching the account
     if (user.role === 'CUSTOMER') {
       const isFormatValid =
@@ -151,7 +162,6 @@ export async function POST(request: NextRequest) {
     }
 
     // 5. Check customer email verification status (FR-003, BR-047)
-    // Staff roles (FRONT_DESK, MANAGER) are exempt from customer email verification
     if (user.role === 'CUSTOMER' && !user.emailVerified) {
       console.warn(
         `[${timestamp}] POST /api/auth/signin - Status: 403 - Unverified customer sign-in rejected - UserID: ${user.id}`
